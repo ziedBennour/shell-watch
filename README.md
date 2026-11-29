@@ -147,7 +147,13 @@ Puis, pour chaque modèle, trois colonnes titrées une fois en haut :
 `/couts` donne le détail jour par jour, chaque modèle avec ses quatre types de tokens
 (entrée, écriture du cache, lecture du cache, sortie).
 
-Une session compte pour le dossier où elle a démarré. Le travail fait sur un projet depuis
+Une session compte pour le dossier où elle travaille : quand elle change de dossier
+(l'app desktop prépare ses sessions dans `~/.claude/spares/spare-…` avant de les placer
+dans le projet choisi, ou `/cd`), ce qu'elle a compté la suit. Ce qu'une session préparée
+a compté avant 0.22.0 rejoint tout seul le projet qui garde son transcript, une fois la
+session fermée.
+
+Le travail fait sur un projet depuis
 un autre dossier (une session lancée sur le Bureau) se rattache à la main :
 `/projet-rattacher` liste les dossiers qui ont un coût compté, et
 `/projet-rattacher <dossier>` (son chemin, ou son nom s'il est le seul à le porter)

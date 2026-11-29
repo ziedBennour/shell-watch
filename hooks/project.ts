@@ -356,14 +356,49 @@ export const folderKey = (path: string) => {
   return /^[A-Za-z]:/.test(p) || p.startsWith('~') ? p.toLowerCase() : p
 }
 
-/** A process's record moved onto the one already there: the days and hours it lacks. */
+const sameDay = (a: ProjDay, b: ProjDay) => JSON.stringify(roundDay(a)) === JSON.stringify(roundDay(b))
+
+/** Two records of one day: one when they are the same (a move cut short, written twice), else summed (two stretches of the process, one per folder). */
+const joinDay = (a: ProjDay, b: ProjDay) => {
+  if (sameDay(a, b)) return a
+  const out = emptyDay()
+  addInto(out, a)
+  addInto(out, b)
+  return out
+}
+
+const joinDays = (into: Record<string, ProjDay>, from: Record<string, ProjDay>) => {
+  const out = { ...from, ...into }
+  for (const [k, d] of Object.entries(from)) if (into[k]) out[k] = joinDay(into[k], d)
+  return out
+}
+
+/** A process's record moved onto the one already there: each day, hour and session total once. */
 export const mergeProc = (into: ProcRec, from: ProcRec): ProcRec => ({
   at: Math.max(into.at, from.at),
-  days: { ...from.days, ...into.days },
-  hours: { ...from.hours, ...into.hours },
+  days: joinDays(into.days, from.days),
+  hours: joinDays(into.hours, from.hours),
   sid: into.sid || from.sid,
-  run: into.sid ? into.run : from.run,
+  run: !into.sid ? from.run : into.sid === from.sid ? joinDay(into.run, from.run) : into.run,
 })
+
+// --- sessions the desktop app starts ahead -----------------------------------
+//
+// The desktop app opens a session ahead in `~/.claude/spares/spare-<id>`, then
+// moves it into the folder the person picks. What it counted before the move
+// belongs to that folder: the one holding its transcript,
+// `~/.claude/projects/<folder, each sign but letters and digits a dash>/<session id>…`.
+
+const SPARE = /^(.*[\\/]\.claude)[\\/]spares[\\/]spare-[^\\/]+[\\/]*$/i
+
+/** A spare folder's `~/.claude`; undefined for any other folder. */
+export const spareClaudeDir = (root: string) => SPARE.exec(root)?.[1]
+
+/** The folder's name under `~/.claude/projects`; '' when too long to be kept as is. */
+export const transcriptDirName = (root: string) => {
+  const name = root.replace(/[^a-zA-Z0-9]/g, '-')
+  return name.length <= 200 ? name : ''
+}
 
 /** An archive moved onto another: each day with the processes it does not hold yet. */
 export const mergeArchives = (into: Archive, from: Archive): Archive => {

@@ -44,8 +44,10 @@ import {
   roundDay,
   stepWeight,
   sumDays,
+  spareClaudeDir,
   sumSince,
   toArchive,
+  transcriptDirName,
   toGitEntries,
   toProc,
 } from './project'
@@ -786,6 +788,8 @@ async function syncProject($: EngineInterface, now: number) {
     const round = (r: Record<string, ProjDay>) => Object.fromEntries(Object.entries(r).map(([k, d]) => [k, roundDay(d)]))
     await $.store.set(p.key, { at: now, days: round(p.days), hours: round(p.hours), sid: p.sid, run: roundDay(p.run) })
   }
+  // Hourly, with the compaction: a spare folder whose session has ended is adopted.
+  if (now - p.compactedAt >= COMPACT_MS) await adoptSpares($, p, now).catch(() => 0)
   const keys = (await $.store.keys()).filter(k => k.startsWith(`${p.prefix}p|`) && k !== p.key)
   p.archive = toArchive(await $.store.get(`${p.prefix}a`))
   p.others = new Map()
@@ -1130,6 +1134,104 @@ async function readFolder($: EngineInterface, f: Folder) {
   return { archive, procs, total, sessions }
 }
 
+/**
+ * Moves a folder's records under a project's prefix. The project's keys are
+ * written first, then the folder's deleted: a move cut short is finished by
+ * the next one.
+ */
+async function moveFolder($: EngineInterface, prefix: string, f: Folder, r: Awaited<ReturnType<typeof readFolder>>) {
+  if (Object.keys(r.archive.days).length > 0) {
+    const into = toArchive(await $.store.get(`${prefix}a`))
+    await $.store.set(`${prefix}a`, roundArchive(mergeArchives(into, r.archive)))
+  }
+  for (const x of r.procs) {
+    const key = procKey(prefix, x.pid)
+    const had = await $.store.get(key)
+    const rec = had === undefined ? x.rec : mergeProc(toProc(had), x.rec)
+    await $.store.set(key, procValue(rec))
+  }
+  if (f.archive) await $.store.delete(f.archive)
+  for (const x of r.procs) await $.store.delete(x.key)
+}
+
+const roundDays = (d: Record<string, ProjDay>) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, roundDay(v)]))
+const procValue = (rec: ProcRec) => ({ at: rec.at, days: roundDays(rec.days), hours: roundDays(rec.hours), sid: rec.sid, run: roundDay(rec.run) })
+
+/**
+ * Sessions the desktop app started ahead in a spare folder, then moved into
+ * this project: what they counted there moves here. A spare folder whose
+ * session's transcript is in this project's folder is this project's; one
+ * still written to is left to its session, which moves it itself.
+ */
+async function adoptSpares($: EngineInterface, p: Proj, now: number) {
+  const name = transcriptDirName(p.root)
+  if (!name) return 0
+  let moved = 0
+  const listed = new Map<string, string[]>()
+  for (const [root, f] of await otherFolders($, p)) {
+    const claude = spareClaudeDir(root)
+    if (!claude) continue
+    let files = listed.get(claude)
+    if (!files) {
+      files = (await $.fs.list(join(claude, 'projects', name)).catch(() => [])).map(e => e.name)
+      listed.set(claude, files)
+    }
+    const r = await readFolder($, f)
+    if (r.procs.some(x => x.rec.at > now - LIVE_MS)) continue
+    const own = r.procs.some(x => x.rec.sid && (files as string[]).some(n => n.startsWith(x.rec.sid)))
+    if (!own) continue
+    await moveFolder($, p.prefix, f, r)
+    moved++
+  }
+  return moved
+}
+
+/** The session was moved to another folder (a spare one taken, `/cd`): this process's records follow it. */
+async function followRoot($: EngineInterface, root: string, now: number) {
+  const p = proj
+  if (!p || root === p.root) return
+  const from = p.root
+  p.dirty = true
+  await syncProject($, now)
+  // A spare folder is the session's alone: all of it moves. Another keeps
+  // the rest of its sessions, and this process's days already archived there.
+  const all = (await otherFoldersOf($, from)) ?? { procs: [] }
+  const f: Folder = spareClaudeDir(from) ? all : { procs: all.procs.filter(x => x.key === p.key) }
+  const prefix = `proj-1|${root}|`
+  await moveFolder($, prefix, f, await readFolder($, f))
+  const key = procKey(prefix, p.pid)
+  const mine = toProc(await $.store.get(key))
+  Object.assign(p, {
+    root,
+    prefix,
+    key,
+    days: mine.days,
+    hours: mine.hours,
+    run: mine.sid === p.sid ? mine.run : p.run,
+    dirty: false,
+    compactedAt: 0,
+    archive: { days: {} },
+    others: new Map(),
+    base: new Map(),
+    imported: new Map(),
+    gitFiles: new Map(),
+  } satisfies Partial<Proj>)
+  await syncProject($, now)
+}
+
+/** One folder's keys, undefined when the store holds none. */
+async function otherFoldersOf($: EngineInterface, root: string): Promise<Folder | undefined> {
+  let f: Folder | undefined
+  for (const key of await $.store.keys()) {
+    const k = parseProjKey(key)
+    if (!k || k.root !== root) continue
+    f ??= { procs: [] }
+    if (k.pid) f.procs.push({ key, pid: k.pid })
+    else f.archive = key
+  }
+  return f
+}
+
 const folderName = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? root
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 
@@ -1173,21 +1275,7 @@ async function attachText($: EngineInterface, args: string) {
   const live = r.procs.filter(x => x.rec.at > now - LIVE_MS)
   if (live.length > 0)
     return `Une session démarrée dans ${tilde(src)} est encore ouverte : ferme-la, puis relance /projet-rattacher ${args.trim()}.`
-  // The project's keys are written first, then the folder's deleted: a move
-  // cut short is finished by the next one.
-  if (Object.keys(r.archive.days).length > 0) {
-    const into = toArchive(await $.store.get(`${p.prefix}a`))
-    await $.store.set(`${p.prefix}a`, roundArchive(mergeArchives(into, r.archive)))
-  }
-  for (const x of r.procs) {
-    const key = procKey(p.prefix, x.pid)
-    const had = await $.store.get(key)
-    const rec = had === undefined ? x.rec : mergeProc(toProc(had), x.rec)
-    const round = (d: Record<string, ProjDay>) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, roundDay(v)]))
-    await $.store.set(key, { at: rec.at, days: round(rec.days), hours: round(rec.hours), sid: rec.sid, run: roundDay(rec.run) })
-  }
-  if (f.archive) await $.store.delete(f.archive)
-  for (const x of r.procs) await $.store.delete(x.key)
+  await moveFolder($, p.prefix, f, r)
   await syncProject($, now)
   await publishProject($, now)
   // That folder's own repository keeps what its commits carried: it still counts there.
@@ -1198,10 +1286,17 @@ async function attachText($: EngineInterface, args: string) {
   ].join('\n')
 }
 
+let following = false
+
 async function tickProject($: EngineInterface) {
   if (!proj) return
   const now = await $.clock.now()
   accountTime(now)
+  const root = await $.session.root().catch(() => '')
+  if (root && root !== proj.root && !following) {
+    following = true
+    await followRoot($, root, now).finally(() => (following = false))
+  }
   if (now - proj.syncedAt >= PROJ_SYNC_MS) await syncProject($, now)
   await publishProject($, now)
 }
