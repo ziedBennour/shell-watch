@@ -2229,8 +2229,10 @@ export const register: Register = on => {
       )
     }
 
+    // mono: off the terminal (desktop) text is proportional, so the padded
+    // columns only line up on the surface's monospaced cell.
     return (
-      <Box flexDirection="column" flexGrow={1} backgroundColor={C.base} paddingX={1} paddingY={1}>
+      <Box mono flexDirection="column" flexGrow={1} backgroundColor={C.base} paddingX={1} paddingY={1}>
         {/* on the left the folder, the model and its effort under it; on the
             right the date and time, the session's age under them */}
         <Box flexDirection="row" justifyContent="space-between" marginBottom={1}>
