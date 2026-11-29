@@ -188,36 +188,6 @@ code de sortie et ses dernières lignes de sortie, en direct tant qu'elle tourne
 - Le mod garde les 200 dernières commandes et affiche les 50 dernières terminées.
 - Le titre d'une commande est sa description quand Claude en donne une, sinon la commande.
 
-### Son de fin de travail
-
-Quand Claude a fini (la fin d'un tour, sauf si tu l'as interrompu ; pas les sous-agents), le
-son de notification du système : celui de Windows (`Windows Notify System Generic.wav`),
-`Glass` sur macOS, `complete.oga` (freedesktop) sur Linux. Ou un son à toi :
-
-- `/son <fichier>` : wav, mp3, ogg, flac, m4a… Le mod le copie dans son dossier de données
-  (gardé aux mises à jour) : l'original peut être déplacé ou effacé. Joué 30 s au plus.
-- `/son défaut` : revient au son du système.
-- `/son`, `/son on`, `/son off`, ou le bouton `♪ son` au bout de la ligne « coût » : le coupe ou le
-  remet.
-
-Le choix est gardé d'une session à l'autre. Sous Linux, un mp3 passe par `ffplay`.
-
-**Sur une machine distante (SSH, un VPS, VS Code Remote-SSH)**, le son joué là-bas ne
-s'entendrait pas. Le mod demande alors à ton ordinateur de le jouer :
-
-1. **Le relais** (Windows) : `relais/son-relais.ps1` écoute sur ton ordinateur seul
-   (`127.0.0.1:47823`) et joue le son choisi par `/son` sur cet ordinateur. Copie-le, par exemple
-   dans `%LOCALAPPDATA%\shell-watch\`, et lance-le au démarrage de Windows (un raccourci dans
-   `shell:startup` vers `powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File
-   ...\son-relais.ps1`).
-2. **Le tunnel** : dans `~/.ssh/config`, sous le `Host` de la machine distante,
-   `RemoteForward 127.0.0.1:47823 127.0.0.1:47823`. VS Code Remote-SSH le lit aussi ;
-   reconnecte-toi après l'avoir ajouté.
-
-Sans relais qui répond, le mod fait sonner ton terminal par la notification de Claude Code, que
-SSH ramène : `/config` → Notifications → `terminal_bell` sur la machine distante, puis le son de
-cloche de ton terminal (Windows Terminal : `bellSound` du profil ; VS Code : son propre son).
-
 ## Où sont les données
 
 - **Historique des limites** : chaque relevé des fenêtres 5h / 7j / Fable est gardé 8 jours

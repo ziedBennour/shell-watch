@@ -103,8 +103,6 @@ const projectView = atom(
 )
 const folded = atom({ plugin: 'shell-watch', key: 'folded' } as const, [] as Section[], { shape: 'folded-1' })
 const proc = atom({ plugin: 'shell-watch', key: 'proc' } as const, '', { shape: 'proc-1' })
-/** The sound when Claude is done, as the pane's button shows it; $.store holds the choice. */
-const sound = atom({ plugin: 'shell-watch', key: 'sound' } as const, true, { shape: 'sound-1' })
 
 const FOLD_KEY = 'folded-1'
 const SECTIONS: readonly unknown[] = ['usage', 'project', 'agents', 'shells'] satisfies Section[]
@@ -1419,184 +1417,6 @@ async function refreshAgents($: EngineInterface) {
   )
 }
 
-// --- a sound when Claude is done ---------------------------------------------------
-//
-// The end of a main-loop turn that was not interrupted plays the system's own
-// notification sound, or a file the person chose (/son <fichier>), copied into
-// the mod's data folder so it outlives the original. $.audio.play plays nothing
-// in a Windows or Linux terminal: the system's player does it, by
-// `$.process.run`, the paths passed in the environment, never in a script.
-
-const SOUND_KEY = 'sound-1'
-/** The chosen sound: `{ path, name }`, its copy and the file's own name; absent, the system's. */
-const SOUND_FILE_KEY = 'sound-file-1'
-const SOUND_EXTS = ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'aiff', 'aif', 'wma']
-const PLAY_MS = 30_000
-let soundOn: boolean | null = null
-let soundFile: { path: string; name: string } | null | undefined
-let sysname = ''
-
-// A .wav by the SoundPlayer; any other format by the media player, waited on for its length.
-const WIN_PLAY = [
-  "$f = if ($env:SW_SOUND) { $env:SW_SOUND } else { Join-Path $env:WINDIR 'Media/Windows Notify System Generic.wav' }",
-  "if ($f -match '\\.wav$') { (New-Object Media.SoundPlayer $f).PlaySync(); exit }",
-  'Add-Type -AssemblyName PresentationCore',
-  '$p = New-Object System.Windows.Media.MediaPlayer',
-  '$p.Open([uri]$f)',
-  'for ($i = 0; $i -lt 50 -and -not $p.NaturalDuration.HasTimeSpan; $i++) { Start-Sleep -Milliseconds 100 }',
-  '$p.Play()',
-  `$ms = if ($p.NaturalDuration.HasTimeSpan) { $p.NaturalDuration.TimeSpan.TotalMilliseconds } else { ${PLAY_MS} }`,
-  'Start-Sleep -Milliseconds ([int]$ms + 200)',
-].join('; ')
-
-// Exit 3: no such file.
-const WIN_COPY = [
-  '$s = $env:SW_SRC',
-  "if ($s.StartsWith('~')) { $s = $HOME + $s.Substring(1) }",
-  'if (-not (Test-Path -LiteralPath $s -PathType Leaf)) { exit 3 }',
-  'Copy-Item -LiteralPath $s -Destination $env:SW_DST -Force',
-].join('; ')
-const SH_COPY = 'case "$1" in "~"*) set -- "$HOME${1#"~"}" "$2";; esac; [ -f "$1" ] || exit 3; cp "$1" "$2"'
-
-async function system($: EngineInterface) {
-  if (!sysname) sysname = (await $.session.machine().catch(() => null))?.sysname ?? '?'
-  return sysname
-}
-
-async function isSoundOn($: EngineInterface) {
-  if (soundOn === null) soundOn = (await $.store.get(SOUND_KEY)) !== false
-  return soundOn
-}
-
-async function chosenSound($: EngineInterface) {
-  if (soundFile === undefined) {
-    const v = await $.store.get(SOUND_FILE_KEY)
-    soundFile = isObj(v) && typeof v.path === 'string' && typeof v.name === 'string' ? { path: v.path, name: v.name } : null
-  }
-  return soundFile
-}
-
-// Over SSH the machine's player plays where nobody hears it: the person's own
-// terminal rings instead, by Claude Code's notification (its bell under
-// `terminal_bell`, carried back over SSH). Said once per load when it can't ring.
-let remote: boolean | undefined
-let remoteHinted = false
-const BELLS: readonly string[] = ['terminal_bell', 'iterm2_with_bell']
-
-async function isRemote($: EngineInterface) {
-  if (remote === undefined) {
-    const conn = await $.env.get('SSH_CONNECTION').catch(() => undefined)
-    const tty = await $.env.get('SSH_TTY').catch(() => undefined)
-    remote = !!(conn?.trim() || tty?.trim())
-  }
-  return remote
-}
-
-// The relay (relais/son-relais.ps1) on the person's own computer, reached through
-// the SSH connection's `RemoteForward 127.0.0.1:47823 127.0.0.1:47823`: it plays
-// the sound chosen there. Nothing listening: the bell, as below.
-const RELAY_URL = 'http://127.0.0.1:47823/done'
-const RELAY_MS = 3000
-
-async function ringRelay($: EngineInterface) {
-  const timeout = $.clock.sleep(RELAY_MS).then(
-    () => false,
-    () => false,
-  )
-  const asked = $.http
-    .fetch(RELAY_URL, { method: 'POST' })
-    .then(r => r.ok)
-    .catch(() => false)
-  return Promise.race([asked, timeout])
-}
-
-async function ringRemote($: EngineInterface) {
-  if (await ringRelay($)) return
-  const r = await $.ui.notify('Travail terminé', { title: 'Claude Code' }).catch(() => null)
-  if (r?.isSent && BELLS.includes(r.channel)) return
-  if (remoteHinted) return
-  remoteHinted = true
-  $.ui.log(
-    'shell-watch : session SSH, le son ne peut pas jouer sur cette machine. Pour l\'entendre sur ton ordinateur : ' +
-      'le relais relais/son-relais.ps1 et RemoteForward 127.0.0.1:47823 127.0.0.1:47823 dans ~/.ssh/config (voir le README), ' +
-      'ou la cloche du terminal : /config → Notifications → terminal_bell.',
-  )
-}
-
-async function playDone($: EngineInterface) {
-  if (!(await isSoundOn($))) return
-  if (await isRemote($)) return ringRemote($)
-  const chosen = await chosenSound($)
-  // A copy gone (the data folder emptied): the system's sound.
-  const file = chosen && (await $.fs.exists(chosen.path).catch(() => false)) ? chosen.path : undefined
-  const sys = await system($)
-  if (sys === 'Windows_NT') {
-    const argv = ['powershell', '-NoProfile', '-NonInteractive', '-Command', WIN_PLAY]
-    await $.process.run(argv, { env: file ? { SW_SOUND: file } : {}, timeoutMs: PLAY_MS }).catch(() => undefined)
-    return
-  }
-  if (sys === 'Darwin') {
-    await $.process.run(['afplay', file ?? '/System/Library/Sounds/Glass.aiff'], { timeoutMs: PLAY_MS }).catch(() => undefined)
-    return
-  }
-  const f = file ?? '/usr/share/sounds/freedesktop/stereo/complete.oga'
-  // paplay reads wav, ogg and flac, not mp3: ffplay then.
-  const r = await $.process.run(['paplay', f], { timeoutMs: PLAY_MS }).catch(() => null)
-  if (r?.exitCode !== 0)
-    await $.process.run(['ffplay', '-nodisp', '-autoexit', '-loglevel', 'quiet', f], { timeoutMs: PLAY_MS }).catch(() => undefined)
-}
-
-const soundLabel = async ($: EngineInterface) => (await chosenSound($))?.name ?? 'celui du système'
-
-/** /son <fichier>: copies it into the data folder and plays it from now on. */
-async function chooseSound($: EngineInterface, arg: string) {
-  const src = arg.replace(/^(["'])(.*)\1$/, '$2')
-  const name = src.split(/[\\/]/).pop() ?? src
-  const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1]?.toLowerCase()
-  if (!ext || !SOUND_EXTS.includes(ext)) return `shell-watch : « ${name} » n'est pas un son (${SOUND_EXTS.join(', ')}).`
-  if (await isRemote($))
-    return "shell-watch : session SSH, le son se joue par la cloche de ton terminal : choisis-le dans ton terminal (Windows Terminal : bellSound du profil)."
-  const data = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
-  if (!data) return "shell-watch : pas de dossier de données pour garder le son."
-  const dst = join(data, `son.${ext}`)
-  const sys = await system($)
-  const r =
-    sys === 'Windows_NT'
-      ? await $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', WIN_COPY], { env: { SW_SRC: src, SW_DST: dst } })
-      : await $.process.run(['sh', '-c', SH_COPY, 'sh', src, dst])
-  if (r.exitCode === 3) return `shell-watch : aucun fichier « ${src} ».`
-  if (r.exitCode !== 0) return `shell-watch : copie impossible de « ${src} » : ${r.stderr.trim() || `code ${r.exitCode}`}.`
-  soundFile = { path: dst, name }
-  await $.store.set(SOUND_FILE_KEY, soundFile)
-  await setSound($, true)
-  return `Son de fin de travail : ${name}. /son défaut remet celui du système.`
-}
-
-/** Turns the sound on or off (/son, the pane's button); on, it plays once to be heard. */
-async function setSound($: EngineInterface, on: boolean) {
-  soundOn = on
-  await $.store.set(SOUND_KEY, on)
-  await update($, sound, () => on)
-  if (on) void playDone($).catch(() => undefined)
-}
-
-async function soundText($: EngineInterface, args: string) {
-  const a = args.trim()
-  const set = async (on: boolean) => {
-    await setSound($, on)
-    return on ? `Son de fin de travail : activé (${await soundLabel($)}).` : 'Son de fin de travail : coupé.'
-  }
-  if (!a) return set(!(await isSoundOn($)))
-  if (/^(on|oui|1)$/i.test(a)) return set(true)
-  if (/^(off|non|0)$/i.test(a)) return set(false)
-  if (/^(d[ée]faut|syst[èe]me|default)$/i.test(a)) {
-    soundFile = null
-    await $.store.delete(SOUND_FILE_KEY)
-    return set(true)
-  }
-  return chooseSound($, a)
-}
-
 // --- automatic updates ----------------------------------------------------------
 //
 // Claude Code updates a marketplace's plugins when it starts only if that
@@ -1673,11 +1493,6 @@ export const register: Register = on => {
       description: 'Open the live shells & subscription usage pane',
     })
     await $.command.register({
-      name: 'son',
-      description: "The sound played when Claude is done: on / off, a sound file of yours, or 'défaut' for the system's",
-      argumentHint: '[on|off|défaut|fichier]',
-    })
-    await $.command.register({
       name: 'couts',
       description: "This project's cost and work time, day by day and per model (estimate at API prices)",
     })
@@ -1698,10 +1513,6 @@ export const register: Register = on => {
       if (Array.isArray(v)) await update($, folded, () => v.filter((x): x is Section => SECTIONS.includes(x)))
     })
     await safe($, () => initProject($))
-    await safe($, async () => {
-      const isOn = await isSoundOn($)
-      await update($, sound, () => isOn)
-    })
     // A new session id (startup, /clear, resume) counts its tokens from zero.
     await safe($, async () => {
       const sid = await $.session.id()
@@ -1751,12 +1562,6 @@ export const register: Register = on => {
     signal()
     const off = /^(off|non|no|0)$/i.test(e.args.trim())
     const text = await setAutoUpdate($, !off).catch((err: unknown) => `shell-watch : ${String(err)}`)
-    return { text, isTextDisplayOnly: true }
-  })
-
-  on('command.run', { command: 'son' }, async ($, e) => {
-    signal()
-    const text = await soundText($, e.args).catch((err: unknown) => `shell-watch : ${String(err)}`)
     return { text, isTextDisplayOnly: true }
   })
 
@@ -1866,8 +1671,6 @@ export const register: Register = on => {
       // A subagent's loop ends for good; the main one keeps its model for the next turn.
       if (l) loopModel.delete(l)
       for (const [id, of] of asks) if (of === l) asks.delete(id)
-      // Claude is done: a sound, off the hook (the player takes a moment).
-      if (e.agentId === undefined && !e.isAborted) void playDone($).catch(() => undefined)
     }
   })
 
@@ -1944,7 +1747,6 @@ export const register: Register = on => {
     const runs = await read($, agents)
     const pv = await read($, projectView)
     const shut = await read($, folded)
-    const soundIsOn = await read($, sound)
     const width = Math.max(30, (e.props.bodyColumns || e.viewport?.columns || 80) - 2)
     const inner = width - 2
     const now = u.at || Date.now()
@@ -2328,12 +2130,10 @@ export const register: Register = on => {
                   </Box>,
                 ]
               : []),
-            // the session's cost on the left; at the far right the button that
-            // turns the sound on or off, there even before the cost is known
-            <Box key="cost" flexDirection="row" justifyContent="space-between">
-              <Box flexShrink={1}>
-                {u.usd !== undefined ? (
-                  <Text wrap="truncate-end">
+            // the session's cost, once known
+            ...(u.usd !== undefined
+              ? [
+                  <Text key="cost" wrap="truncate-end">
                     <Text color={C.sub}>{'coût'.padEnd(7)}</Text>
                     <Text color={C.accent} bold>
                       ${u.usd.toFixed(2)}
@@ -2344,19 +2144,9 @@ export const register: Register = on => {
                       ''
                     )}
                     {tokAvg !== undefined ? <Text color={C.dim}>{` · ${fmtTok(tokAvg)} tok/min`}</Text> : ''}
-                  </Text>
-                ) : (
-                  <Text> </Text>
-                )}
-              </Box>
-              <Box flexShrink={0} marginLeft={2}>
-                <Button key="sound" plain onPress={press(() => setSound($, !soundIsOn))}>
-                  <Text color={soundIsOn ? C.mint : C.dim} bold={soundIsOn}>
-                    {soundIsOn ? '♪ son activé' : '♪ son coupé'}
-                  </Text>
-                </Button>
-              </Box>
-            </Box>,
+                  </Text>,
+                ]
+              : []),
           ].flatMap((el, i) => [<Text key={`gap-${i}`}> </Text>, el])}
         </Box>
 
