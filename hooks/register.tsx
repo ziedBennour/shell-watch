@@ -2044,8 +2044,8 @@ export const register: Register = on => {
     }
 
     // Projet: the session, the last 24 hours, since the 7-day window's reset,
-    // all of it; per span its cost, work time and $/h, and each model's part of
-    // its cost and of its tokens. The amounts and each model's time are in /couts.
+    // all of it; per span its cost, work time and $/h, and each model's cost and
+    // part of the work. The tokens and each model's time are in /couts.
     const projectCard = () => {
       if (!pv.root) return null
       const t = pv.total
@@ -2057,8 +2057,8 @@ export const register: Register = on => {
         )
       // A table: the spans as rows; as columns first the span's own (its cost,
       // work time and $/h, under "tous"), then each model, most costly in all
-      // first, its name on top of two columns: its part of the span's cost and
-      // of its tokens (cache reads left out, as tok/min).
+      // first, its name on top of two columns: its cost and its part of the
+      // models' time at work (its turns and its subagents'; they add up to 100%).
       const spans: [string, ProjDay][] = [
         ['séance', pv.session],
         ['24h', pv.day],
@@ -2066,10 +2066,9 @@ export const register: Register = on => {
         ['total', t],
       ]
       const names = [...new Set([t, ...spans.map(([, d]) => d)].flatMap(d => byModel(d).map(([n]) => n)))]
-      const tokensOf = (m: ProjDay['models'][string]) => m.input + m.cacheWrite + m.output
       const per = spans.map(([, d]) => {
         const models = new Map(byModel(d))
-        return { models, tokens: [...models.values()].reduce((s, m) => s + tokensOf(m), 0) }
+        return { models, time: [...models.values()].reduce((s, m) => s + m.time, 0) }
       })
       type Col = { group: string; title: string; cells: string[]; color: string; bold?: boolean; w: number }
       const col = (group: string, title: string, cells: string[], color: string, bold?: boolean): Col => ({
@@ -2085,14 +2084,14 @@ export const register: Register = on => {
         col('tous', 'travail', spans.map(([, d]) => fmtWork(d.work)), C.text),
         col('tous', '$/h', spans.map(([, d]) => perHour(d.usd, d.work)), C.sub),
         ...names.flatMap(n => {
-          const parts = spans.map(([, d], i) => {
+          const parts = spans.map((_, i) => {
             const m = per[i]!.models.get(n)
-            // nothing for this model in the span: a dash
-            return m ? [pctOf(m.usd, d.usd) || '–', pctOf(tokensOf(m), per[i]!.tokens) || '–'] : ['–', '–']
+            // nothing for this model in the span, or no time counted: a dash
+            return m ? [money(m.usd), pctOf(m.time, per[i]!.time) || '–'] : ['–', '–']
           })
           return [
             col(n, 'coût', parts.map(p => p[0]!), C.text),
-            col(n, 'token', parts.map(p => p[1]!), C.sub),
+            col(n, 'travail', parts.map(p => p[1]!), C.sub),
           ]
         }),
       ]

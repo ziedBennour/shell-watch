@@ -97,12 +97,12 @@ barre avec son reset, puis ce qu'il restera en dessous.
 ```
 ▾ Projet  commencé le jeu. 30 oct. 2026 · coût estimé au prix de l'API
 
-                          tous      Opus 5.5    Sonnet 5.5
-           coût  travail   $/h   coût  token   coût  token
-séance    $1.20      40m  1,80    83%    71%    17%    29%
-24h       $3.70     2h05  1,78    84%    77%    16%    23%
-7j       $12.40     6h10  2,01    81%    75%    19%    25%
-total    $40.10    21h00  1,91    87%    80%    13%    20%
+                          tous          Opus 5.5       Sonnet 5.5
+           coût  travail   $/h     coût  travail    coût  travail
+séance    $1.20      40m  1,80    $1.00      75%   $0.20      25%
+24h       $3.70     2h05  1,78    $3.10      82%   $0.60      18%
+7j       $12.40     6h10  2,01   $10.00      77%   $2.40      23%
+total    $40.10    21h00  1,91   $35.00      80%   $5.10      20%
 ```
 
 Ce que coûte le projet (le dossier de la session), toutes ses sessions additionnées, celles
@@ -132,12 +132,14 @@ En colonnes, sous **tous**, la période :
 
 Puis chaque modèle (le plus coûteux au total d'abord), son nom au-dessus de deux colonnes :
 
-- **coût** : sa part du coût de la période.
-- **token** : sa part des tokens de la période, lectures du cache exclues (comme le `tok/min`).
+- **coût** : son coût sur la période.
+- **travail** : sa part du travail des modèles sur la période : son temps à l'œuvre (ses
+  tours et ceux de ses sous-agents, hors attente d'une réponse de ta part) sur la somme des
+  temps de tous les modèles ; les parts font 100 %. Ce temps est compté depuis la 0.20.0.
 
-`–` : rien pour ce modèle sur cette période.
+`–` : rien pour ce modèle sur cette période (ou aucun temps compté).
 
-`/couts` donne le détail jour par jour, chaque modèle avec son coût, son $/h, ses quatre types de
+`/couts` donne le détail jour par jour, chaque modèle avec son coût, sa part du coût, son $/h, ses quatre types de
 tokens (entrée, écriture du cache, lecture du cache, sortie) et son temps de travail (ses
 tours et ceux de ses sous-agents, compté depuis la 0.20.0).
 
