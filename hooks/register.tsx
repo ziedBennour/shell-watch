@@ -2096,25 +2096,28 @@ export const register: Register = on => {
         }),
       ]
       // Each group as wide as its name at least; a group starts 3 spaces after
-      // the last, its columns 2 apart.
+      // the last, its columns 2 apart; all left-aligned, the last cell unpadded.
       const groups = [...new Set(cols.map(c => c.group))].map(name => {
         const of = cols.filter(c => c.group === name)
         const width = () => of.reduce((s, c) => s + c.w, 0) + 2 * (of.length - 1)
-        if (width() < name.length) of[0]!.w += name.length - width()
+        if (width() < name.length) of[of.length - 1]!.w += name.length - width()
         return { name, width: width() }
       })
       const sep = (i: number) => (i === 0 || cols[i - 1]!.group !== cols[i]!.group ? '   ' : '  ')
       const wLabel = Math.max(...spans.map(([s]) => s.length))
+      const pad = (s: string, w: number, last: boolean) => (last ? s : s.padEnd(w))
       const head = [
         <Text key="proj-groups" wrap="truncate-end">
           {' '.repeat(wLabel)}
-          {groups.map(g => (
-            <Text key={g.name} color={g.name === 'tous' ? C.dim : C.accent}>{`   ${g.name.padStart(g.width)}`}</Text>
+          {groups.map((g, k) => (
+            <Text key={g.name} color={g.name === 'tous' ? C.dim : C.accent}>
+              {`   ${pad(g.name, g.width, k === groups.length - 1)}`}
+            </Text>
           ))}
         </Text>,
         <Text key="proj-titles" wrap="truncate-end" color={C.dim}>
           {' '.repeat(wLabel)}
-          {cols.map((c, i) => `${sep(i)}${c.title.padStart(c.w)}`).join('')}
+          {cols.map((c, i) => `${sep(i)}${pad(c.title, c.w, i === cols.length - 1)}`).join('')}
         </Text>,
       ]
       const rows = spans.map(([label], j) => (
@@ -2124,7 +2127,7 @@ export const register: Register = on => {
           </Text>
           {cols.map((c, i) => (
             <Text key={`${c.group}-${c.title}`} color={c.color} bold={c.bold}>
-              {`${sep(i)}${c.cells[j]!.padStart(c.w)}`}
+              {`${sep(i)}${pad(c.cells[j]!, c.w, i === cols.length - 1)}`}
             </Text>
           ))}
         </Text>

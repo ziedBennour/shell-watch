@@ -42,13 +42,13 @@ test('Projet: a table, séance 24h 7j total as rows, each model its cost and par
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const text = async (re: RegExp) => (await ui.find({ type: 'Text', text: re }))?.text
-    expect(await text(/Sonnet 5\.5$/)).toBe('                        tous       Opus 5.5    Sonnet 5.5')
-    expect(await text(/\$\/h .* work$/)).toBe('           cost   work   $/h     cost  work    cost  work')
-    expect(await text(/^séance/)).toBe('séance    $1.20    40m  1,80    $1.00   75%   $0.20   25%')
+    expect(await text(/Sonnet 5\.5$/)).toBe('         tous                  Opus 5.5       Sonnet 5.5')
+    expect(await text(/\$\/h .* work$/)).toBe('         cost    work   $/h    cost    work   cost   work')
+    expect(await text(/^séance/)).toBe('séance   $1.20   40m    1,80   $1.00   75%    $0.20  25%')
     // A model with nothing in a span: dashes.
-    expect(await text(/^24h/)).toBe('24h       $0.50    20m  1,50    $0.50  100%       –     –')
-    expect(await text(/^7j/)).toBe('7j        $1.20    40m  1,80    $1.00   75%   $0.20   25%')
-    expect(await text(/^total/)).toBe('total    $40.10  21h00  1,91   $35.00   80%   $5.10   20%')
+    expect(await text(/^24h/)).toBe('24h      $0.50   20m    1,50   $0.50   100%   –      –')
+    expect(await text(/^7j/)).toBe('7j       $1.20   40m    1,80   $1.00   75%    $0.20  25%')
+    expect(await text(/^total/)).toBe('total    $40.10  21h00  1,91   $35.00  80%    $5.10  20%')
     await ui.unmount()
   }
 })

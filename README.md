@@ -97,12 +97,12 @@ barre avec son reset, puis ce qu'il restera en dessous.
 ```
 ▾ Projet  commencé le jeu. 30 oct. 2026 · coût estimé au prix de l'API
 
-                        tous       Opus 5.5    Sonnet 5.5
-           cost   work   $/h     cost  work    cost  work
-séance    $1.20    40m  1,80    $1.00   75%   $0.20   25%
-24h       $3.70   2h05  1,78    $3.10   82%   $0.60   18%
-7j       $12.40   6h10  2,01   $10.00   77%   $2.40   23%
-total    $40.10  21h00  1,91   $35.00   80%   $5.10   20%
+         tous                  Opus 5.5       Sonnet 5.5
+         cost    work   $/h    cost    work   cost   work
+séance   $1.20   40m    1,80   $1.00   75%    $0.20  25%
+24h      $3.70   2h05   1,78   $3.10   82%    $0.60  18%
+7j       $12.40  6h10   2,01   $10.00  77%    $2.40  23%
+total    $40.10  21h00  1,91   $35.00  80%    $5.10  20%
 ```
 
 Ce que coûte le projet (le dossier de la session), toutes ses sessions additionnées, celles
