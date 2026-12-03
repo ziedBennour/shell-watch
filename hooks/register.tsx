@@ -99,9 +99,17 @@ const tokens = atom(
 const agents = atom({ plugin: 'shell-watch', key: 'agents' } as const, [] as AgentRun[], { shape: 'agents-1' })
 const projectView = atom(
   { plugin: 'shell-watch', key: 'project' } as const,
-  { root: '', session: emptyDay(), week: emptyDay(), weekReset: false, total: emptyDay(), since: '' } as ProjectView,
-  // project-4: each model's time; a view drawn before it has none and is not read.
-  { shape: 'project-4' },
+  {
+    root: '',
+    session: emptyDay(),
+    day: emptyDay(),
+    week: emptyDay(),
+    weekReset: false,
+    total: emptyDay(),
+    since: '',
+  } as ProjectView,
+  // project-5: the last 24 hours; a view drawn before it has none and is not read.
+  { shape: 'project-5' },
 )
 const folded = atom({ plugin: 'shell-watch', key: 'folded' } as const, [] as Section[], { shape: 'folded-1' })
 const proc = atom({ plugin: 'shell-watch', key: 'proc' } as const, '', { shape: 'proc-1' })
@@ -981,10 +989,12 @@ async function publishProject($: EngineInterface, now: number) {
   const reset = seven?.resetsAt ? Date.parse(seven.resetsAt) : NaN
   const weekReset = Number.isFinite(reset)
   const start = !weekReset ? now - 7 * DAY : reset <= now ? reset : reset - 7 * DAY
+  const hours = [p.hours, ...others.map(r => r.hours)]
   const view: ProjectView = {
     root: p.root,
     session,
-    week: sumSince(start, days, [p.hours, ...others.map(r => r.hours)]),
+    day: sumSince(now - DAY, days, hours),
+    week: sumSince(start, days, hours),
     weekReset,
     total: sumDays(days),
     since: firstDay(days),
@@ -2033,9 +2043,9 @@ export const register: Register = on => {
       )
     }
 
-    // Projet: the session, since the 7-day window's reset, all of it; each with
-    // its cost, its work time and $/h, then its models: $ and their part of the
-    // $/h (they add up to the span's). The tokens are in /couts.
+    // Projet: the session, the last 24 hours, since the 7-day window's reset,
+    // all of it; per model its cost and part, per span its cost, work time and
+    // $/h. The tokens and each model's time are in /couts.
     const projectCard = () => {
       if (!pv.root) return null
       const t = pv.total
@@ -2045,69 +2055,66 @@ export const register: Register = on => {
             {sectionTitle('project', 'Projet', `${money(t.usd)} · ${perHour(t.usd, t.work)} $/h travail`)}
           </Box>
         )
-      // A model's line ends with three columns, titled once on top: its part of
-      // the span's cost, its part of the span's tokens (cache reads left out, as
-      // tok/min), and its own time at work.
-      type Line = { label: string; usd: string; work: string; rate: string; pct: string; tok: string; time: string }
-      const rate = (usd: number, ms: number) => {
-        const r = perHour(usd, ms)
-        return r === '–' ? r : `${r} $/h`
-      }
-      const tokensOf = (m: ProjDay['models'][string]) => m.input + m.cacheWrite + m.output
+      // A table: the models as rows, most costly in all first, the spans as
+      // columns, each cell the model's cost and its part of the span's; under
+      // them the span's cost, its work time and $/h.
       const spans: [string, ProjDay][] = [
         ['séance', pv.session],
-        [pv.weekReset ? 'depuis ↻ 7j' : '7 derniers j', pv.week],
+        ['24h', pv.day],
+        ['7j', pv.week],
         ['total', t],
       ]
-      const blocks = spans.map(([label, d]) => {
-        const models = byModel(d)
-        const tokens = models.reduce((s, [, m]) => s + tokensOf(m), 0)
+      const names = [...new Set([t, ...spans.map(([, d]) => d)].flatMap(d => byModel(d).map(([n]) => n)))]
+      const SUMS = ['tous', 'travail', '$/h'] as const
+      const cols = spans.map(([title, d]) => {
+        const models = new Map(byModel(d))
+        const usd = names.map(n => {
+          const m = models.get(n)
+          return m ? money(m.usd) : '–'
+        })
+        const pct = names.map(n => {
+          const m = models.get(n)
+          return m ? pctOf(m.usd, d.usd) : ''
+        })
+        const sums = [money(d.usd), fmtWork(d.work), perHour(d.usd, d.work)]
         return {
-          head: { label, usd: money(d.usd), work: fmtWork(d.work), rate: rate(d.usd, d.work), pct: '', tok: '', time: '' } as Line,
-          models: models.map(
-            ([name, m]): Line => ({
-              label: `  ${name}`,
-              usd: money(m.usd),
-              work: '',
-              rate: rate(m.usd, d.work),
-              pct: pctOf(m.usd, d.usd),
-              tok: pctOf(tokensOf(m), tokens),
-              // counted since 0.20.0: none before
-              time: m.time > 0 ? fmtWork(m.time) : '–',
-            }),
-          ),
+          title,
+          usd,
+          pct,
+          sums,
+          wUsd: Math.max(title.length, ...usd.map(s => s.length), ...sums.map(s => s.length)),
+          wPct: Math.max(0, ...pct.map(s => s.length)),
         }
       })
-      const TITLES = { pct: 'coût', tok: 'token', time: 'temps' } as const
-      const all = blocks.flatMap(b => [b.head, ...b.models])
-      const w = (k: keyof Line) =>
-        Math.max(k in TITLES ? TITLES[k as keyof typeof TITLES].length : 0, ...all.map(r => r[k].length))
-      const left = w('label') + 2 + w('usd') + 2 + w('work') + 2 + w('rate')
-      const titles = (
+      const last = cols.length - 1
+      const wLabel = Math.max(...names.map(n => n.length), ...SUMS.map(s => s.length))
+      const head = (
         <Text key="proj-titles" wrap="truncate-end" color={C.dim}>
-          {' '.repeat(left)}
-          {`  ${TITLES.pct.padStart(w('pct'))}  ${TITLES.tok.padStart(w('tok'))}  ${TITLES.time.padStart(w('time'))}`}
+          {' '.repeat(wLabel)}
+          {cols
+            .map((c, i) => `  ${c.title.padStart(c.wUsd)}${c.wPct > 0 && i < last ? ' '.repeat(c.wPct + 1) : ''}`)
+            .join('')}
         </Text>
       )
-      const line = (r: Line, key: string, head: boolean) => (
+      type Look = { label: string; usd: string; bold?: boolean }
+      const row = (key: string, label: string, look: Look, usd: (i: number) => string, pct: (i: number) => string) => (
         <Text key={key} wrap="truncate-end">
-          <Text color={head ? C.text : C.accent} bold={head}>
-            {r.label.padEnd(w('label'))}
+          <Text color={look.label} bold={look.bold}>
+            {label.padEnd(wLabel)}
           </Text>
-          <Text color={head ? C.accent : C.text} bold={head}>{`  ${r.usd.padStart(w('usd'))}`}</Text>
-          <Text color={C.text}>{`  ${r.work.padStart(w('work'))}`}</Text>
-          <Text color={C.sub}>{`  ${r.rate.padStart(w('rate'))}`}</Text>
-          {head ? (
-            ''
-          ) : (
-            <Text>
-              <Text color={C.text}>{`  ${r.pct.padStart(w('pct'))}`}</Text>
-              <Text color={C.text}>{`  ${r.tok.padStart(w('tok'))}`}</Text>
-              <Text color={C.sub}>{`  ${r.time.padStart(w('time'))}`}</Text>
+          {cols.map((c, i) => (
+            <Text key={c.title}>
+              <Text color={look.usd} bold={look.bold}>{`  ${usd(i).padStart(c.wUsd)}`}</Text>
+              {c.wPct > 0 && (i < last || pct(i)) ? <Text color={C.sub}>{` ${pct(i).padStart(c.wPct)}`}</Text> : ''}
             </Text>
-          )}
+          ))}
         </Text>
       )
+      const LOOKS: Record<(typeof SUMS)[number], Look> = {
+        tous: { label: C.text, usd: C.accent, bold: true },
+        travail: { label: C.sub, usd: C.text },
+        '$/h': { label: C.sub, usd: C.sub },
+      }
       return (
         <Box flexDirection="column" backgroundColor={C.card} paddingX={1} paddingY={1} marginBottom={1}>
           {sectionTitle(
@@ -2116,12 +2123,25 @@ export const register: Register = on => {
             `${pv.since ? `commencé le ${sinceLabel(pv.since)} · ` : ''}coût estimé au prix de l'API`,
           )}
           <Text key="proj-gap-top"> </Text>
-          {titles}
-          {blocks.flatMap((b, i) => [
-            ...(i > 0 ? [<Text key={`proj-gap-${i}`}> </Text>] : []),
-            line(b.head, `proj-${i}`, true),
-            ...b.models.map((m, j) => line(m, `proj-${i}-${j}`, false)),
-          ])}
+          {head}
+          {names.map((n, j) =>
+            row(
+              `proj-m-${n}`,
+              n,
+              { label: C.accent, usd: C.text },
+              i => cols[i]?.usd[j] ?? '',
+              i => cols[i]?.pct[j] ?? '',
+            ),
+          )}
+          {SUMS.map((s, k) =>
+            row(
+              `proj-s-${s}`,
+              s,
+              LOOKS[s],
+              i => cols[i]?.sums[k] ?? '',
+              () => '',
+            ),
+          )}
         </Box>
       )
     }

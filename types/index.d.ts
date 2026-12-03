@@ -128,6 +128,8 @@ export type ProjectView = {
   root: string
   /** the current session (since its start, through restarts; /clear starts another) */
   session: ProjDay
+  /** the last 24 hours, to the hour */
+  day: ProjDay
   /** since the 7-day window's reset, or the last 7 days when it is not known */
   week: ProjDay
   /** whether `week` starts at the 7-day window's reset */

@@ -97,55 +97,44 @@ barre avec son reset, puis ce qu'il restera en dessous.
 ```
 ▾ Projet  commencé le jeu. 30 oct. 2026 · coût estimé au prix de l'API
 
-                                          coût  token  temps
-séance          $1.20   0h40  1,80 $/h
-  Opus 5.5      $1.00         1,50 $/h     83%    71%   0h25
-  Sonnet 5.5    $0.20         0,30 $/h     17%    29%   0h12
-
-depuis ↻ 7j    $12.40   6h10  2,01 $/h
-  Opus 5.5     $10.00         1,62 $/h     81%    75%   3h40
-  Sonnet 5.5    $2.40         0,39 $/h     19%    25%   1h05
-
-total          $40.10  21h00  1,91 $/h
-  Opus 5.5     $35.00         1,67 $/h     87%    80%   3h40
-  Sonnet 5.5    $5.10         0,24 $/h     13%    20%   1h05
+            séance        24h          7j       total
+Opus 5.5     $1.00 83%  $3.10 84%  $10.00 81%  $35.00 87%
+Sonnet 5.5   $0.20 17%  $0.60 16%   $2.40 19%   $5.10 13%
+tous         $1.20      $3.70      $12.40      $40.10
+travail        40m       2h05        6h10       21h00
+$/h           1,80       1,78        2,01        1,91
 ```
 
 Ce que coûte le projet (le dossier de la session), toutes ses sessions additionnées, celles
-qui tournent en parallèle comprises, sur trois périodes :
+qui tournent en parallèle comprises : un tableau, les modèles en lignes (le plus coûteux au
+total d'abord), quatre périodes en colonnes :
 
 - **séance** : la session en cours, depuis son début ; elle continue après un `/restart` et
   repart à zéro après `/clear`.
-- **depuis ↻ 7j** : depuis le dernier reset de la limite 7j (à l'heure près). Sans limite
-  connue (clé API) : **7 derniers j**.
+- **24h** : les dernières 24 heures (à l'heure près).
+- **7j** : depuis le dernier reset de la limite 7j (à l'heure près). Sans limite connue
+  (clé API) : les 7 derniers jours.
 - **total** : depuis l'installation de la version 0.10.0 (rien de rétroactif) ; le titre
   donne le premier jour compté (**commencé le**), tous ordinateurs confondus.
 
-Sur chaque ligne :
+Pour chaque modèle, son coût sur la période et sa part du coût de la période (`–` : rien
+sur cette période). Puis, pour la période :
 
-- **coût** : une estimation en équivalent API (le coût que donne `/cost`), pas la facture de
-  l'abonnement. Chaque hausse va au modèle de la requête qui vient de finir, sous-agents
-  compris ; des requêtes finies en même temps se la partagent au prorata de leurs tokens,
-  pondérés comme l'API les facture (écriture du cache ×1,25, lecture ×0,1, sortie ×5).
+- **tous** : le coût, une estimation en équivalent API (le coût que donne `/cost`), pas la
+  facture de l'abonnement. Chaque hausse va au modèle de la requête qui vient de finir,
+  sous-agents compris ; des requêtes finies en même temps se la partagent au prorata de leurs
+  tokens, pondérés comme l'API les facture (écriture du cache ×1,25, lecture ×0,1, sortie ×5).
 - **travail** : le temps où quelqu'un travaille. Toi : tu tapes, envoies un message, réponds
   à une autorisation, cliques dans le panneau ou ouvres la session, il y a moins de 5 min.
   Ou le modèle : un tour en cours (même s'il attend un shell lancé dans ce tour), ou un
   sous-agent en marche. Claude qui attend ta réponse à une autorisation ou une question ne
   travaille pas ; un shell en fond ou une minuterie seuls non plus. Après 5 min sans rien,
   le compteur s'arrête et ce trou compte 3 min ; il repart au signe suivant.
-- **$/h** : le coût divisé par le temps de travail (`–` sous 5 min). Par modèle, sa part :
-  les parts s'additionnent au $/h de la période.
-Puis, pour chaque modèle, trois colonnes titrées une fois en haut :
+- **$/h** : le coût divisé par le temps de travail (`–` sous 5 min).
 
-- **coût** : sa part du coût de la période.
-- **token** : sa part des tokens de la période, lectures du cache exclues (comme le `tok/min`).
-- **temps** : le temps où ce modèle travaillait : ses tours et ceux de ses sous-agents, hors
-  attente d'une réponse de ta part. Deux modèles à l'œuvre en même temps comptent chacun ce
-  temps : les temps des modèles peuvent dépasser le travail de la période. Compté depuis la
-  0.20.0 (`–` avant) ; `/couts` le donne aussi, jour par jour.
-
-`/couts` donne le détail jour par jour, chaque modèle avec ses quatre types de tokens
-(entrée, écriture du cache, lecture du cache, sortie).
+`/couts` donne le détail jour par jour, chaque modèle avec son $/h, ses quatre types de
+tokens (entrée, écriture du cache, lecture du cache, sortie) et son temps de travail (ses
+tours et ceux de ses sous-agents, compté depuis la 0.20.0).
 
 Une session compte pour le dossier où elle travaille : quand elle change de dossier
 (l'app desktop prépare ses sessions dans `~/.claude/spares/spare-…` avant de les placer
