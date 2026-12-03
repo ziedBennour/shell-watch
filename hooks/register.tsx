@@ -2044,8 +2044,8 @@ export const register: Register = on => {
     }
 
     // Projet: the session, the last 24 hours, since the 7-day window's reset,
-    // all of it; per model its cost and part, per span its cost, work time and
-    // $/h. The tokens and each model's time are in /couts.
+    // all of it; per span its cost, work time and $/h, and each model's part of
+    // its cost and of its tokens. The amounts and each model's time are in /couts.
     const projectCard = () => {
       if (!pv.root) return null
       const t = pv.total
@@ -2055,9 +2055,10 @@ export const register: Register = on => {
             {sectionTitle('project', 'Projet', `${money(t.usd)} · ${perHour(t.usd, t.work)} $/h travail`)}
           </Box>
         )
-      // A table: the models as rows, most costly in all first, the spans as
-      // columns, each cell the model's cost and its part of the span's; under
-      // them the span's cost, its work time and $/h.
+      // A table: the spans as rows; as columns first the span's own (its cost,
+      // work time and $/h, under "tous"), then each model, most costly in all
+      // first, its name on top of two columns: its part of the span's cost and
+      // of its tokens (cache reads left out, as tok/min).
       const spans: [string, ProjDay][] = [
         ['séance', pv.session],
         ['24h', pv.day],
@@ -2065,56 +2066,70 @@ export const register: Register = on => {
         ['total', t],
       ]
       const names = [...new Set([t, ...spans.map(([, d]) => d)].flatMap(d => byModel(d).map(([n]) => n)))]
-      const SUMS = ['tous', 'travail', '$/h'] as const
-      const cols = spans.map(([title, d]) => {
+      const tokensOf = (m: ProjDay['models'][string]) => m.input + m.cacheWrite + m.output
+      const per = spans.map(([, d]) => {
         const models = new Map(byModel(d))
-        const usd = names.map(n => {
-          const m = models.get(n)
-          return m ? money(m.usd) : '–'
-        })
-        const pct = names.map(n => {
-          const m = models.get(n)
-          return m ? pctOf(m.usd, d.usd) : ''
-        })
-        const sums = [money(d.usd), fmtWork(d.work), perHour(d.usd, d.work)]
-        return {
-          title,
-          usd,
-          pct,
-          sums,
-          wUsd: Math.max(title.length, ...usd.map(s => s.length), ...sums.map(s => s.length)),
-          wPct: Math.max(0, ...pct.map(s => s.length)),
-        }
+        return { models, tokens: [...models.values()].reduce((s, m) => s + tokensOf(m), 0) }
       })
-      const last = cols.length - 1
-      const wLabel = Math.max(...names.map(n => n.length), ...SUMS.map(s => s.length))
-      const head = (
+      type Col = { group: string; title: string; cells: string[]; color: string; bold?: boolean; w: number }
+      const col = (group: string, title: string, cells: string[], color: string, bold?: boolean): Col => ({
+        group,
+        title,
+        cells,
+        color,
+        bold,
+        w: Math.max(title.length, ...cells.map(s => s.length)),
+      })
+      const cols: Col[] = [
+        col('tous', 'coût', spans.map(([, d]) => money(d.usd)), C.accent, true),
+        col('tous', 'travail', spans.map(([, d]) => fmtWork(d.work)), C.text),
+        col('tous', '$/h', spans.map(([, d]) => perHour(d.usd, d.work)), C.sub),
+        ...names.flatMap(n => {
+          const parts = spans.map(([, d], i) => {
+            const m = per[i]!.models.get(n)
+            // nothing for this model in the span: a dash
+            return m ? [pctOf(m.usd, d.usd) || '–', pctOf(tokensOf(m), per[i]!.tokens) || '–'] : ['–', '–']
+          })
+          return [
+            col(n, 'coût', parts.map(p => p[0]!), C.text),
+            col(n, 'token', parts.map(p => p[1]!), C.sub),
+          ]
+        }),
+      ]
+      // Each group as wide as its name at least; a group starts 3 spaces after
+      // the last, its columns 2 apart.
+      const groups = [...new Set(cols.map(c => c.group))].map(name => {
+        const of = cols.filter(c => c.group === name)
+        const width = () => of.reduce((s, c) => s + c.w, 0) + 2 * (of.length - 1)
+        if (width() < name.length) of[0]!.w += name.length - width()
+        return { name, width: width() }
+      })
+      const sep = (i: number) => (i === 0 || cols[i - 1]!.group !== cols[i]!.group ? '   ' : '  ')
+      const wLabel = Math.max(...spans.map(([s]) => s.length))
+      const head = [
+        <Text key="proj-groups" wrap="truncate-end">
+          {' '.repeat(wLabel)}
+          {groups.map(g => (
+            <Text key={g.name} color={g.name === 'tous' ? C.dim : C.accent}>{`   ${g.name.padStart(g.width)}`}</Text>
+          ))}
+        </Text>,
         <Text key="proj-titles" wrap="truncate-end" color={C.dim}>
           {' '.repeat(wLabel)}
-          {cols
-            .map((c, i) => `  ${c.title.padStart(c.wUsd)}${c.wPct > 0 && i < last ? ' '.repeat(c.wPct + 1) : ''}`)
-            .join('')}
-        </Text>
-      )
-      type Look = { label: string; usd: string; bold?: boolean }
-      const row = (key: string, label: string, look: Look, usd: (i: number) => string, pct: (i: number) => string) => (
-        <Text key={key} wrap="truncate-end">
-          <Text color={look.label} bold={look.bold}>
+          {cols.map((c, i) => `${sep(i)}${c.title.padStart(c.w)}`).join('')}
+        </Text>,
+      ]
+      const rows = spans.map(([label], j) => (
+        <Text key={`proj-${label}`} wrap="truncate-end">
+          <Text color={C.text} bold>
             {label.padEnd(wLabel)}
           </Text>
           {cols.map((c, i) => (
-            <Text key={c.title}>
-              <Text color={look.usd} bold={look.bold}>{`  ${usd(i).padStart(c.wUsd)}`}</Text>
-              {c.wPct > 0 && (i < last || pct(i)) ? <Text color={C.sub}>{` ${pct(i).padStart(c.wPct)}`}</Text> : ''}
+            <Text key={`${c.group}-${c.title}`} color={c.color} bold={c.bold}>
+              {`${sep(i)}${c.cells[j]!.padStart(c.w)}`}
             </Text>
           ))}
         </Text>
-      )
-      const LOOKS: Record<(typeof SUMS)[number], Look> = {
-        tous: { label: C.text, usd: C.accent, bold: true },
-        travail: { label: C.sub, usd: C.text },
-        '$/h': { label: C.sub, usd: C.sub },
-      }
+      ))
       return (
         <Box flexDirection="column" backgroundColor={C.card} paddingX={1} paddingY={1} marginBottom={1}>
           {sectionTitle(
@@ -2124,24 +2139,7 @@ export const register: Register = on => {
           )}
           <Text key="proj-gap-top"> </Text>
           {head}
-          {names.map((n, j) =>
-            row(
-              `proj-m-${n}`,
-              n,
-              { label: C.accent, usd: C.text },
-              i => cols[i]?.usd[j] ?? '',
-              i => cols[i]?.pct[j] ?? '',
-            ),
-          )}
-          {SUMS.map((s, k) =>
-            row(
-              `proj-s-${s}`,
-              s,
-              LOOKS[s],
-              i => cols[i]?.sums[k] ?? '',
-              () => '',
-            ),
-          )}
+          {rows}
         </Box>
       )
     }

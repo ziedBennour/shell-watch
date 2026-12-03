@@ -8,6 +8,6 @@
     {"day":"2026-11-29","from":["mx18hc5wrmpkur"],"rec":{"open":29554621,"work":834076,"usd":1.708573,"models":{"claude-opus-5-5":{"usd":1.708573,"input":80,"cacheWrite":76041,"cacheRead":3539532,"output":12957,"time":167189}}}},
     {"day":"2026-11-30","from":["mx18hc5wrmpkur","mx2dvbmelvmk6m"],"rec":{"open":55942055,"work":360000,"usd":0,"models":{}}},
     {"day":"2026-12-02","from":["mx6720qri6bh7c"],"rec":{"open":2524458,"work":957260,"usd":1.924965,"models":{"claude-opus-5-5":{"usd":1.924965,"input":82,"cacheWrite":85096,"cacheRead":3443077,"output":26187,"time":265569}}}},
-    {"day":"2026-12-03","from":["mx7cq9sxo84oom"],"rec":{"open":161408,"work":161408,"usd":0.402137,"models":{"claude-opus-5-5":{"usd":0.402137,"input":14,"cacheWrite":35535,"cacheRead":398713,"output":1880,"time":37066}}}}
+    {"day":"2026-12-03","from":["mx7cq9sxo84oom"],"rec":{"open":5692665,"work":1397248,"usd":1.536068,"models":{"claude-opus-5-5":{"usd":1.536068,"input":56,"cacheWrite":102475,"cacheRead":1803528,"output":17744,"time":210444}}}}
   ]
 }

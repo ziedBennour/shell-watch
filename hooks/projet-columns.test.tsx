@@ -15,24 +15,32 @@ const PANE = {
 } as const
 
 const MIN = 60_000
-const model = (usd: number, time: number) => ({ usd, input: 1, cacheWrite: 0, cacheRead: 0, output: 0, time })
+// Cache reads are left out of the token part: a big one changes nothing.
+const model = (usd: number, tokens: number, time: number) => ({
+  usd,
+  input: tokens,
+  cacheWrite: 0,
+  cacheRead: 999_999,
+  output: 0,
+  time,
+})
 const span = {
   open: 0,
   work: 40 * MIN,
   usd: 1.2,
-  models: { 'claude-opus-5-5': model(1, 25 * MIN), 'claude-sonnet-5-5': model(0.2, 0) },
+  models: { 'claude-opus-5-5': model(1, 710, 25 * MIN), 'claude-sonnet-5-5': model(0.2, 290, 0) },
 }
 // The last 24 hours: Opus alone.
-const day = { open: 0, work: 20 * MIN, usd: 0.5, models: { 'claude-opus-5-5': model(0.5, 10 * MIN) } }
+const day = { open: 0, work: 20 * MIN, usd: 0.5, models: { 'claude-opus-5-5': model(0.5, 500, 10 * MIN) } }
 const total = {
   open: 0,
   work: 21 * 60 * MIN,
   usd: 40.1,
-  models: { 'claude-opus-5-5': model(35, 0), 'claude-sonnet-5-5': model(5.1, 0) },
+  models: { 'claude-opus-5-5': model(35, 800, 0), 'claude-sonnet-5-5': model(5.1, 200, 0) },
 }
 const VIEW = { root: 'C:\projet', session: span, day, week: span, weekReset: true, total, since: '2026-10-30' }
 
-test('Projet: a table, the models as rows, séance 24h 7j total as columns', async ($, on) => {
+test('Projet: a table, séance 24h 7j total as rows, each model its cost and token parts as columns', async ($, on) => {
   mock.store(on)
   mock.env(on, {})
   // The view as the mod last drew it, kept under its shape.
@@ -42,13 +50,13 @@ test('Projet: a table, the models as rows, séance 24h 7j total as columns', asy
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const text = async (re: RegExp) => (await ui.find({ type: 'Text', text: re }))?.text
-    expect(await text(/séance/)).toBe('            séance        24h          7j       total')
-    expect(await text(/^Opus/)).toBe('Opus 5.5     $1.00 83%  $0.50 100%  $1.00 83%  $35.00 87%')
-    // A model with nothing in a span: a dash.
-    expect(await text(/^Sonnet/)).toBe('Sonnet 5.5   $0.20 17%      –       $0.20 17%   $5.10 13%')
-    expect(await text(/^tous/)).toBe('tous         $1.20      $0.50       $1.20      $40.10')
-    expect(await text(/^travail/)).toBe('travail        40m        20m         40m       21h00')
-    expect(await text(/^\$\/h/)).toBe('$/h           1,80       1,50        1,80        1,91')
+    expect(await text(/Sonnet 5\.5$/)).toBe('                          tous      Opus 5.5    Sonnet 5.5')
+    expect(await text(/travail .* token$/)).toBe('           coût  travail   $/h   coût  token   coût  token')
+    expect(await text(/^séance/)).toBe('séance    $1.20      40m  1,80    83%    71%    17%    29%')
+    // A model with nothing in a span: dashes.
+    expect(await text(/^24h/)).toBe('24h       $0.50      20m  1,50   100%   100%      –      –')
+    expect(await text(/^7j/)).toBe('7j        $1.20      40m  1,80    83%    71%    17%    29%')
+    expect(await text(/^total/)).toBe('total    $40.10    21h00  1,91    87%    80%    13%    20%')
     await ui.unmount()
   }
 })

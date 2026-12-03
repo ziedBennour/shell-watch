@@ -97,17 +97,16 @@ barre avec son reset, puis ce qu'il restera en dessous.
 ```
 ▾ Projet  commencé le jeu. 30 oct. 2026 · coût estimé au prix de l'API
 
-            séance        24h          7j       total
-Opus 5.5     $1.00 83%  $3.10 84%  $10.00 81%  $35.00 87%
-Sonnet 5.5   $0.20 17%  $0.60 16%   $2.40 19%   $5.10 13%
-tous         $1.20      $3.70      $12.40      $40.10
-travail        40m       2h05        6h10       21h00
-$/h           1,80       1,78        2,01        1,91
+                          tous      Opus 5.5    Sonnet 5.5
+           coût  travail   $/h   coût  token   coût  token
+séance    $1.20      40m  1,80    83%    71%    17%    29%
+24h       $3.70     2h05  1,78    84%    77%    16%    23%
+7j       $12.40     6h10  2,01    81%    75%    19%    25%
+total    $40.10    21h00  1,91    87%    80%    13%    20%
 ```
 
 Ce que coûte le projet (le dossier de la session), toutes ses sessions additionnées, celles
-qui tournent en parallèle comprises : un tableau, les modèles en lignes (le plus coûteux au
-total d'abord), quatre périodes en colonnes :
+qui tournent en parallèle comprises : un tableau, quatre périodes en lignes :
 
 - **séance** : la session en cours, depuis son début ; elle continue après un `/restart` et
   repart à zéro après `/clear`.
@@ -117,10 +116,9 @@ total d'abord), quatre périodes en colonnes :
 - **total** : depuis l'installation de la version 0.10.0 (rien de rétroactif) ; le titre
   donne le premier jour compté (**commencé le**), tous ordinateurs confondus.
 
-Pour chaque modèle, son coût sur la période et sa part du coût de la période (`–` : rien
-sur cette période). Puis, pour la période :
+En colonnes, sous **tous**, la période :
 
-- **tous** : le coût, une estimation en équivalent API (le coût que donne `/cost`), pas la
+- **coût** : une estimation en équivalent API (le coût que donne `/cost`), pas la
   facture de l'abonnement. Chaque hausse va au modèle de la requête qui vient de finir,
   sous-agents compris ; des requêtes finies en même temps se la partagent au prorata de leurs
   tokens, pondérés comme l'API les facture (écriture du cache ×1,25, lecture ×0,1, sortie ×5).
@@ -132,7 +130,14 @@ sur cette période). Puis, pour la période :
   le compteur s'arrête et ce trou compte 3 min ; il repart au signe suivant.
 - **$/h** : le coût divisé par le temps de travail (`–` sous 5 min).
 
-`/couts` donne le détail jour par jour, chaque modèle avec son $/h, ses quatre types de
+Puis chaque modèle (le plus coûteux au total d'abord), son nom au-dessus de deux colonnes :
+
+- **coût** : sa part du coût de la période.
+- **token** : sa part des tokens de la période, lectures du cache exclues (comme le `tok/min`).
+
+`–` : rien pour ce modèle sur cette période.
+
+`/couts` donne le détail jour par jour, chaque modèle avec son coût, son $/h, ses quatre types de
 tokens (entrée, écriture du cache, lecture du cache, sortie) et son temps de travail (ses
 tours et ceux de ses sous-agents, compté depuis la 0.20.0).
 
