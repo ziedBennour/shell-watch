@@ -2080,8 +2080,8 @@ export const register: Register = on => {
         w: Math.max(title.length, ...cells.map(s => s.length)),
       })
       const cols: Col[] = [
-        col('tous', 'coût', spans.map(([, d]) => money(d.usd)), C.accent, true),
-        col('tous', 'travail', spans.map(([, d]) => fmtWork(d.work)), C.text),
+        col('tous', 'cost', spans.map(([, d]) => money(d.usd)), C.accent, true),
+        col('tous', 'work', spans.map(([, d]) => fmtWork(d.work)), C.text),
         col('tous', '$/h', spans.map(([, d]) => perHour(d.usd, d.work)), C.sub),
         ...names.flatMap(n => {
           const parts = spans.map((_, i) => {
@@ -2090,8 +2090,8 @@ export const register: Register = on => {
             return m ? [money(m.usd), pctOf(m.time, per[i]!.time) || '–'] : ['–', '–']
           })
           return [
-            col(n, 'coût', parts.map(p => p[0]!), C.text),
-            col(n, 'travail', parts.map(p => p[1]!), C.sub),
+            col(n, 'cost', parts.map(p => p[0]!), C.text),
+            col(n, 'work', parts.map(p => p[1]!), C.sub),
           ]
         }),
       ]

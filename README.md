@@ -97,12 +97,12 @@ barre avec son reset, puis ce qu'il restera en dessous.
 ```
 ▾ Projet  commencé le jeu. 30 oct. 2026 · coût estimé au prix de l'API
 
-                          tous          Opus 5.5       Sonnet 5.5
-           coût  travail   $/h     coût  travail    coût  travail
-séance    $1.20      40m  1,80    $1.00      75%   $0.20      25%
-24h       $3.70     2h05  1,78    $3.10      82%   $0.60      18%
-7j       $12.40     6h10  2,01   $10.00      77%   $2.40      23%
-total    $40.10    21h00  1,91   $35.00      80%   $5.10      20%
+                        tous       Opus 5.5    Sonnet 5.5
+           cost   work   $/h     cost  work    cost  work
+séance    $1.20    40m  1,80    $1.00   75%   $0.20   25%
+24h       $3.70   2h05  1,78    $3.10   82%   $0.60   18%
+7j       $12.40   6h10  2,01   $10.00   77%   $2.40   23%
+total    $40.10  21h00  1,91   $35.00   80%   $5.10   20%
 ```
 
 Ce que coûte le projet (le dossier de la session), toutes ses sessions additionnées, celles
@@ -118,11 +118,11 @@ qui tournent en parallèle comprises : un tableau, quatre périodes en lignes :
 
 En colonnes, sous **tous**, la période :
 
-- **coût** : une estimation en équivalent API (le coût que donne `/cost`), pas la
+- **cost** : une estimation en équivalent API (le coût que donne `/cost`), pas la
   facture de l'abonnement. Chaque hausse va au modèle de la requête qui vient de finir,
   sous-agents compris ; des requêtes finies en même temps se la partagent au prorata de leurs
   tokens, pondérés comme l'API les facture (écriture du cache ×1,25, lecture ×0,1, sortie ×5).
-- **travail** : le temps où quelqu'un travaille. Toi : tu tapes, envoies un message, réponds
+- **work** : le temps où quelqu'un travaille. Toi : tu tapes, envoies un message, réponds
   à une autorisation, cliques dans le panneau ou ouvres la session, il y a moins de 5 min.
   Ou le modèle : un tour en cours (même s'il attend un shell lancé dans ce tour), ou un
   sous-agent en marche. Claude qui attend ta réponse à une autorisation ou une question ne
@@ -132,8 +132,8 @@ En colonnes, sous **tous**, la période :
 
 Puis chaque modèle (le plus coûteux au total d'abord), son nom au-dessus de deux colonnes :
 
-- **coût** : son coût sur la période.
-- **travail** : sa part du travail des modèles sur la période : son temps à l'œuvre (ses
+- **cost** : son coût sur la période.
+- **work** : sa part du travail des modèles sur la période : son temps à l'œuvre (ses
   tours et ceux de ses sous-agents, hors attente d'une réponse de ta part) sur la somme des
   temps de tous les modèles ; les parts font 100 %. Ce temps est compté depuis la 0.20.0.
 
