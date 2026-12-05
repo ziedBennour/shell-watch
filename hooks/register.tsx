@@ -162,6 +162,10 @@ let extraLimits: Limit[] = []
 let usagePolledAt = 0
 let usagePolling = false
 let usageFailed = false
+// The window ctx is measured against, as /context and the status line do:
+// the compaction window, which can be smaller than the model's (400k of 1M).
+let ctxMax: { model: string; tokens: number; at: number } | null = null
+const CTX_MAX_MS = 30_000
 
 const isLive = (s: Shell) => s.status === 'running' || s.status === 'background'
 
@@ -591,14 +595,25 @@ async function refreshUsage($: EngineInterface) {
   }
   const prev = await read($, usage)
   const model = await $.session.model().catch(() => '')
+  if (!ctxMax || ctxMax.model !== model || now - ctxMax.at >= CTX_MAX_MS) {
+    // A local estimate (no request); its window is what counts here.
+    const b = await $.session
+      .usage({ breakdown: 'summary' })
+      .then(x => x.context.breakdown)
+      .catch(() => undefined)
+    // None (no session bound, a failure): the model's window, asked again later.
+    ctxMax = { model, tokens: b?.rawMaxTokens ?? 0, at: now }
+  }
+  const ctxWindow = ctxMax.tokens > 0 ? ctxMax.tokens : u.context.window
+  const ctxTokens = u.context.tokens
   const next: Usage = {
     at: now,
     startedAt: u.startedAt,
     model: model || prev.model,
     effort: stepEffort ?? prev.effort,
-    ctxPercent: u.context.percent,
-    ctxTokens: u.context.tokens,
-    ctxWindow: u.context.window,
+    ctxPercent: ctxTokens !== undefined && ctxWindow ? Math.round((ctxTokens * 100) / ctxWindow) : u.context.percent,
+    ctxTokens,
+    ctxWindow,
     usd: u.cost?.usd,
     limits,
     pace,
