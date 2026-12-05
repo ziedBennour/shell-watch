@@ -10,6 +10,7 @@
     {"day":"2026-12-02","from":["mx6720qri6bh7c"],"rec":{"open":2524458,"work":957260,"usd":1.924965,"models":{"claude-opus-5-5":{"usd":1.924965,"input":82,"cacheWrite":85096,"cacheRead":3443077,"output":26187,"time":265569}}}},
     {"day":"2026-12-03","from":["mx7cq9sxo84oom"],"rec":{"open":20744981,"work":2739056,"usd":2.890033,"models":{"claude-opus-5-5":{"usd":2.890033,"input":94,"cacheWrite":183899,"cacheRead":3413757,"output":32810,"time":371647}}}},
     {"day":"2026-12-04","from":["mx94stugmyky1k"],"rec":{"open":73740,"work":73740,"usd":0.390599,"models":{"claude-opus-5-5":{"usd":0.390599,"input":10,"cacheWrite":33299,"cacheRead":252809,"output":2431,"time":25043}}}},
-    {"day":"2026-12-05","from":["mxak3wu3gaoxba"],"rec":{"open":698410,"work":698410,"usd":2.061114,"models":{"claude-opus-5-5":{"usd":2.061114,"input":100,"cacheWrite":85687,"cacheRead":3627111,"output":29900,"time":327544}}}}
+    {"day":"2026-12-05","from":["mxak3wu3gaoxba"],"rec":{"open":1674856,"work":1065425,"usd":2.129874,"models":{"claude-opus-5-5":{"usd":2.129874,"input":104,"cacheWrite":87008,"cacheRead":3855393,"output":30526,"time":333558}}}},
+    {"day":"2026-12-05","from":["mxam3u2dszi57p"],"rec":{"open":2090785,"work":1885707,"usd":7.800362,"models":{"claude-fable-5-2":{"usd":1.989844,"input":18,"cacheWrite":98086,"cacheRead":647167,"output":7263,"time":84112},"claude-opus-5-5":{"usd":5.810518,"input":140,"cacheWrite":241717,"cacheRead":12757812,"output":66233,"time":1249166}}}}
   ]
 }

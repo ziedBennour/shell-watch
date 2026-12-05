@@ -113,6 +113,9 @@ const projectView = atom(
 )
 const folded = atom({ plugin: 'shell-watch', key: 'folded' } as const, [] as Section[], { shape: 'folded-1' })
 const proc = atom({ plugin: 'shell-watch', key: 'proc' } as const, '', { shape: 'proc-1' })
+const stamps = atom({ plugin: 'shell-watch', key: 'stamps' } as const, false, { shape: 'stamps-1' })
+const stampScan = atom({ plugin: 'shell-watch', key: 'stampScan' } as const, 0, { shape: 'stamp-scan-1' })
+const STAMP_AT = { plugin: 'shell-watch', key: 'stampAt' } as const
 
 const FOLD_KEY = 'folded-1'
 const SECTIONS: readonly unknown[] = ['usage', 'project', 'agents', 'shells'] satisfies Section[]
@@ -210,6 +213,10 @@ const fmtDur = (ms: number) => {
 
 const DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
 const two = (n: number) => String(n).padStart(2, '0')
+const hms = (ms: number) => {
+  const d = new Date(ms)
+  return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
+}
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 
@@ -1604,6 +1611,103 @@ async function offerAutoUpdate($: EngineInterface) {
   }
 }
 
+// --- the time of each row in the console -------------------------------------------
+// The pane's "heures dans la console" puts before each reply's dot and each
+// tool call's dot the time the session wrote it, hh:mm:ss, as a column; the
+// rest of a reply is shifted as much. The time is noted at `session.append`
+// as the session goes, and read from the transcript for the rows written
+// before (a resume, a reload of the mod).
+
+const STAMPS_KEY = 'stamps-1'
+// "hh:mm:ss " before the dot
+const STAMP_W = 9
+// A transcript is read by ranges: a read answers 4 MiB at most.
+const SCAN_CHUNK = 2 * 1024 * 1024
+// Times read from the transcript, by row uuid, API message id and tool_use_id.
+let pastAt = new Map<string, number>()
+let scanning = false
+
+/** The ids an assistant row gives its time to: its own, its tool calls'. */
+const rowIds = (uuid: unknown, content: unknown) => {
+  const ids = typeof uuid === 'string' ? [uuid] : []
+  if (Array.isArray(content))
+    for (const b of content as unknown[]) if (isObj(b) && b.type === 'tool_use' && typeof b.id === 'string') ids.push(b.id)
+  return ids
+}
+
+/** An assistant row the session writes now: its time, and its tool calls'. */
+async function stampRow($: EngineInterface, uuid: string, content: unknown) {
+  const now = await $.clock.now()
+  for (const id of rowIds(uuid, content)) await $.state.set({ ...STAMP_AT, id }, now)
+}
+
+/** The times of the assistant rows the transcript holds; the rows drawn redraw with them. */
+async function scanStamps($: EngineInterface) {
+  if (scanning) return
+  scanning = true
+  try {
+    const { transcriptPath } = await $.session.info()
+    if (!transcriptPath) return
+    const { size } = await $.fs.stat(transcriptPath)
+    const found = new Map<string, number>()
+    const take = (line: string) => {
+      if (!line.includes('"assistant"')) return
+      let row: unknown
+      try {
+        row = JSON.parse(line)
+      } catch {
+        return
+      }
+      if (!isObj(row) || row.type !== 'assistant' || typeof row.timestamp !== 'string') return
+      const at = Date.parse(row.timestamp)
+      if (!Number.isFinite(at)) return
+      const msg = isObj(row.message) ? row.message : {}
+      for (const id of rowIds(row.uuid, msg.content)) found.set(id, at)
+      // The API message's id too, its first row's time.
+      if (typeof msg.id === 'string' && !found.has(msg.id)) found.set(msg.id, at)
+    }
+    let rest = ''
+    for (let off = 0; off < size; off += SCAN_CHUNK) {
+      const lines = (rest + (await $.fs.read(transcriptPath, { offset: off, length: Math.min(SCAN_CHUNK, size - off) }))).split('\n')
+      rest = lines.pop() ?? ''
+      for (const l of lines) take(l)
+    }
+    take(rest)
+    pastAt = found
+    await update($, stampScan, n => n + 1)
+  } finally {
+    scanning = false
+  }
+}
+
+/** A row's time: noted as the session wrote it, or read from the transcript. Drawing, the read subscribes the row. */
+async function stampOf($: EngineInterface, id: string | undefined) {
+  if (!id) return undefined
+  const { value } = await $.state.get({ ...STAMP_AT, id })
+  return value ?? pastAt.get(id)
+}
+
+type Table = ReturnType<EngineInterface['ui']['resolve']>
+
+/**
+ * The time before a row's dot. The engine's row opens on a blank line (the
+ * space between two messages), its dot on the next one: the time goes there.
+ * A row with no time known gets blanks, so the dots still line up.
+ */
+const stampCol = (Box: Table['Box'], Text: Table['Text'], at: number | undefined) => (
+  <Box flexDirection="column" flexShrink={0}>
+    {at === undefined ? null : <Text> </Text>}
+    <Text dimColor>{at === undefined ? ' '.repeat(STAMP_W) : `${hms(at)} `}</Text>
+  </Box>
+)
+
+/** The button: the times shown or not, kept for the next sessions. */
+async function setStamps($: EngineInterface, on: boolean) {
+  await update($, stamps, () => on)
+  await $.store.set(STAMPS_KEY, on).catch(() => undefined)
+  if (on) void safe($, () => scanStamps($))
+}
+
 // --- the module -----------------------------------------------------------------
 
 export const register: Register = on => {
@@ -1631,6 +1735,12 @@ export const register: Register = on => {
     await safe($, async () => {
       const v = await $.store.get(FOLD_KEY)
       if (Array.isArray(v)) await update($, folded, () => v.filter((x): x is Section => SECTIONS.includes(x)))
+    })
+    // The console's times too; the rows already written get theirs from the transcript.
+    await safe($, async () => {
+      const v = await $.store.get(STAMPS_KEY)
+      if (typeof v === 'boolean') await update($, stamps, () => v)
+      if (v === true) void safe($, () => scanStamps($))
     })
     await safe($, () => initProject($))
     // A new session id (startup, /clear, resume) counts its tokens from zero.
@@ -1853,8 +1963,75 @@ export const register: Register = on => {
         .map(b => (b.type === 'text' ? b.text : ''))
         .join('\n')
       if (text.includes('<task-notification>')) void safe($, () => onNotification($, text))
+    } else if (e.message.type === 'assistant' && !e.agentId) {
+      // The main conversation's replies and calls: the console's time column.
+      await safe($, () => stampRow($, e.uuid, e.message.content))
     }
     return stored
+  }).catch(($, e, next) => next(e))
+
+  // The console's time column: before each reply's dot and each tool call's,
+  // in the terminal, while the pane's button has it on. A row with no time
+  // known has blanks, a reply's further blocks too, so the dots line up.
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || !(await read($, stamps))) return next(e)
+    await read($, stampScan)
+    const at = e.props.isFirstOfReply ? await stampOf($, e.requestId) : undefined
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row">
+        {stampCol(Box, Text, at)}
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {await next(e)}
+        </Box>
+      </Box>
+    )
+  }).catch(($, e, next) => next(e))
+
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || !(await read($, stamps))) return next(e)
+    await read($, stampScan)
+    const at = await stampOf($, e.requestId)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row">
+        {stampCol(Box, Text, at)}
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {await next(e)}
+        </Box>
+      </Box>
+    )
+  }).catch(($, e, next) => next(e))
+
+  // A call's result (⎿ …) is a row of its own: shifted as much, under the call.
+  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || !(await read($, stamps))) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row">
+        {stampCol(Box, Text, undefined)}
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {await next(e)}
+        </Box>
+      </Box>
+    )
+  }).catch(($, e, next) => next(e))
+
+  // A folded run of calls (Read 3 files…): its first call's time. Unfolded,
+  // each call is a ToolUse row with its own.
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || e.props.isExpanded || !(await read($, stamps))) return next(e)
+    await read($, stampScan)
+    const at = await stampOf($, e.props.calls[0]?.tool_use_id)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row">
+        {stampCol(Box, Text, at)}
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {await next(e)}
+        </Box>
+      </Box>
+    )
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -1867,6 +2044,7 @@ export const register: Register = on => {
     const runs = await read($, agents)
     const pv = await read($, projectView)
     const shut = await read($, folded)
+    const stamped = await read($, stamps)
     const width = Math.max(30, (e.props.bodyColumns || e.viewport?.columns || 80) - 2)
     const inner = width - 2
     const now = u.at || Date.now()
@@ -2214,6 +2392,10 @@ export const register: Register = on => {
                 {` (ouverte à ${clockHM(u.startedAt)})`}
               </Text>
             ) : null}
+            {/* The console's time column, before each reply's and tool call's dot. */}
+            <Button key="stamps" plain onPress={press(() => setStamps($, !stamped))}>
+              <Text color={stamped ? C.mint : C.dim}>{`${stamped ? '☑' : '☐'} heures dans la console`}</Text>
+            </Button>
           </Box>
         </Box>
         <Box flexDirection="column" backgroundColor={C.card} paddingX={1} paddingY={isShut('usage') ? 0 : 1} marginBottom={1}>

@@ -57,11 +57,26 @@ titre) ; une section pliée le reste d'une session à l'autre.
 ```
 /home/moi/projet                              mer. 18 nov.  ·  22:31:05
 Opus 5.5  ▰▰▰▱▱ moyen              session depuis 2 h 10 (ouverte à 20:15)
+                                               ☐ heures dans la console
 ```
 
 À gauche le dossier du projet, et dessous le modèle de la session et son niveau d'effort,
 chacun de sa couleur. À droite la date et l'heure, et dessous depuis quand la session est
 ouverte.
+
+**heures dans la console** (un clic l'active ou le coupe, gardé d'une session à l'autre) :
+dans le terminal, chaque réponse de Claude et chaque appel d'outil a son heure devant son
+point, en colonne :
+
+```
+16:02:58 ● Salon « chat_test » créé, tu y es…
+16:03:01 ● Bash(npm i -g agent-salon)
+           ⎿  added 1 package in 2s
+16:03:05 ● C'est installé.
+```
+
+L'heure est celle où la session a écrit la ligne ; pour les lignes d'avant (une session
+reprise), elle est lue dans le transcript.
 
 ### Abonnement
 

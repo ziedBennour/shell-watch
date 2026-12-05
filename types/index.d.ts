@@ -155,6 +155,12 @@ declare module 'claude-code' {
       folded: Shaped<Section[]>
       /** this process's id: its record's key in $.store */
       proc: Shaped<string>
+      /** whether the console shows each reply's and each tool call's time before its dot */
+      stamps: Shaped<boolean>
+      /** goes up each time the transcript's times are read, so the rows drawn before redraw */
+      stampScan: Shaped<number>
+      /** when each row was written (ms), by its id: an assistant message's uuid, a call's tool_use_id */
+      stampAt: StateFamily<number>
     }
   }
 }
