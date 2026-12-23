@@ -205,6 +205,17 @@ code de sortie et ses dernières lignes de sortie, en direct tant qu'elle tourne
 - Le mod garde les 200 dernières commandes et affiche les 50 dernières terminées.
 - Le titre d'une commande est sa description quand Claude en donne une, sinon la commande.
 
+### Panneau de plan
+
+Le panneau de plan de Claude Code prend les couleurs du mod :
+
+- une barre à gauche dit ce qui a changé (verte : nouveau, pêche : modifié, rouge : retiré), leur
+  nombre est à côté du titre, et le texte retiré s'efface ;
+- les étapes numérotées sont reliées par un fil ;
+- le fond est celui de l'éditeur (Vesper, `#101010`).
+
+Les clics, les commentaires et le démarrage du plan restent ceux de Claude Code.
+
 ## Où sont les données
 
 - **Historique des limites** : chaque relevé des fenêtres 5h / 7j / Fable est gardé 8 jours
@@ -239,6 +250,8 @@ code de sortie et ses dernières lignes de sortie, en direct tant qu'elle tourne
   mod) va à la requête suivante. Le total du projet, lui, est exact au sens de `/cost`.
 - La séance compte les sessions écrites depuis moins de 8 jours : une session reprise plus
   tard repart de ce qui a été fait depuis sa reprise.
+- Le panneau de plan est repris de celui de Claude Code : si une version en change la forme, il
+  s'affiche tel que Claude Code le dessine.
 
 ## Développement
 
@@ -248,6 +261,7 @@ claude plugin validate .
 
 - `hooks/register.tsx` : le mod (hooks, calculs, rendu du panneau).
 - `hooks/project.ts` : les enregistrements de la section Projet (par jour, par session, archive).
+- `hooks/plan.ts` : l'habillage du panneau de plan de Claude Code.
 - `types/index.d.ts` : le contrat des valeurs que le mod garde (`$.state`).
 
 ## Licence

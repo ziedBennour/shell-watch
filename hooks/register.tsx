@@ -15,6 +15,7 @@ import type {
   Tokens,
   Usage,
 } from '../types'
+import { dressPlanTree } from './plan'
 import {
   type Archive,
   type GitEntry,
@@ -1711,6 +1712,19 @@ async function setStamps($: EngineInterface, on: boolean) {
 // --- the module -----------------------------------------------------------------
 
 export const register: Register = on => {
+  // The plan pane of Claude Code, in this mod's colors (./plan.ts). Its ground is set
+  // as it opens, and painted by the drawing too, for a pane already open.
+  on('ui.open', { id: 'plan' }, ($, e, next) => next({ ...e, backgroundColor: C.base })).catch(($, e, next) => next(e))
+  on('ui.render', { component: 'Pane', plugin: 'cc-plugin-plan' }, async ($, e, next) => {
+    const tree = await next(e)
+    try {
+      const out = dressPlanTree(tree) as { props?: Record<string, unknown> }
+      return { ...out, props: { ...out.props, backgroundColor: C.base, minHeight: e.props.scroll.bodyRows } } as unknown as typeof tree
+    } catch {
+      return tree // a shape this mod does not know: the pane as Claude Code draws it
+    }
+  })
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'shells',
