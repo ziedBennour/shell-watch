@@ -96,11 +96,11 @@ barre avec son reset, puis ce qu'il restera en dessous.
 - **5h** et **7j** : les limites de l'abonnement, tous modèles confondus.
 - **Fable** (ou un autre modèle) : la semaine propre à un modèle, quand ton abonnement en a
   une. L'API ne la donne pas : le mod la lit dans `/usage`, toutes les 5 minutes.
-- La barre : verte, orange quand il te restera moins de 10 % au reset à ce rythme (ou que
+- La barre : verte, orange quand il te restera moins de 30 % au reset à ce rythme (ou que
   la limite tombe avant), rouge à partir de 80 %.
 - Après le pourcentage, à ton rythme (la moyenne depuis le début de la fenêtre, connue après
   10 minutes pour 5h, 2 heures pour une semaine) :
-  - `+57% au reset` : en vert, ce qu'il te restera au reset.
+  - `+57% au reset` : en vert (orange sous 30 %), ce qu'il te restera au reset.
   - `-26% au reset` : en rouge, la limite tombe avant le reset et serait dépassée de 26 %.
   - `dans 3h50 (09:30)` : le reset de la fenêtre, dans combien de temps et à quelle heure.
 - **ctx** : le remplissage de la fenêtre de contexte de la session.

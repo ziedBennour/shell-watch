@@ -283,6 +283,9 @@ const kindLabel = (kind: string) =>
           ? cap(kind.slice('seven_day_'.length).replace(/_/g, ' '))
           : kind.replace(/^five_hour_/, '5h ').replace(/_/g, ' ')
 
+/** Under this % left at the reset, a window's bar and its "+%" turn orange. */
+const LOW_LEFT = 30
+
 const level = (pct: number) => (pct >= 80 ? C.red : pct >= 50 ? C.accent : C.mint)
 
 const barParts = (pct: number, width: number) => {
@@ -2111,25 +2114,26 @@ export const register: Register = (on, options) => {
       )
     }
 
-    // A window's bar: red from 80 %, orange when less than 10 % would be
+    // A window's bar: red from 80 %, orange when less than LOW_LEFT % would be
     // left at the reset at this pace (or it runs out first), mint otherwise.
     const limitLevel = (l: Limit) => {
       if (l.percent >= 80) return C.red
       const p = u.pace?.[l.kind]
       if (!p || p.rate === undefined) return C.mint
       const left = p.hitAt !== undefined ? 0 : 100 - Math.round(p.atReset ?? 0)
-      return left < 10 ? C.accent : C.mint
+      return left < LOW_LEFT ? C.accent : C.mint
     }
 
-    // After the bar, at this pace: what is left at the reset, in mint; or, in
-    // red, how far past 100 % it goes. Then when the reset is, unless `withReset` is off.
+    // After the bar, at this pace: what is left at the reset, in mint (orange
+    // under LOW_LEFT); or, in red, how far past 100 % it goes. Then when the
+    // reset is, unless `withReset` is off.
     const leftTag = (c: Cells, wl = 0, withReset = true) => {
       const text = limitTail(withReset ? c : { ...c, reset: '' }, wl)
       if (!text) return ''
       const lead = c.left ? `${c.left.padStart(wl)}` : ' '.repeat(wl ? wl + 4 : 0)
       return (
         <Text>
-          {c.left ? <Text color={c.hit ? C.red : C.mint} bold>{`  ${lead}`}</Text> : <Text>{`  ${lead}`}</Text>}
+          {c.left ? <Text color={c.hit ? C.red : parseInt(c.left, 10) < LOW_LEFT ? C.accent : C.mint} bold>{`  ${lead}`}</Text> : <Text>{`  ${lead}`}</Text>}
           {/* VS Code lifts any grey under its minimum contrast: sub, a step lighter */}
           <Text color={c.hit ? C.red : C.sub}>{c.left ? ' au reset' : 'reset'}</Text>
           {withReset && c.reset ? <Text color={C.dim}>{` ${c.reset}`}</Text> : ''}
