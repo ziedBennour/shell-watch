@@ -140,7 +140,35 @@ export type ProjectView = {
 }
 
 /** Sections of the pane that fold: their titles' keys. */
-export type Section = 'usage' | 'project' | 'agents' | 'shells'
+export type Section = 'usage' | 'project' | 'agents' | 'remote' | 'shells'
+
+/** An agent `pilote` runs on another machine; times are on this machine's clock. */
+export type RemoteAgent = {
+  id: string
+  title: string
+  /** its folder's name */
+  project: string
+  /** pilote's word: en cours, question, interrompu, fini, erreur, arrêté */
+  status: string
+  model: string
+  effort: string
+  /** when its last run started */
+  startedAt: number
+  /** its last sign: a reply, the question asked, the end */
+  changedAt: number
+  /** tokens its conversation holds */
+  memory: number
+  /** what it waits an answer to */
+  question?: string
+}
+
+/** A machine of the `machines` option, as last read. */
+export type RemoteMachine = {
+  name: string
+  agents: RemoteAgent[]
+  /** set when it gave no list: why */
+  down?: string
+}
 
 declare module 'claude-code' {
   interface PluginState {
@@ -153,6 +181,8 @@ declare module 'claude-code' {
       agents: Shaped<AgentRun[]>
       project: Shaped<ProjectView>
       folded: Shaped<Section[]>
+      /** the machines of the `machines` option, once read */
+      remote: Shaped<RemoteMachine[]>
       /** this process's id: its record's key in $.store */
       proc: Shaped<string>
       /** whether the console shows each reply's and each tool call's time before its dot */

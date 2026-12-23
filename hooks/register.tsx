@@ -15,6 +15,7 @@ import type {
   Tokens,
   Usage,
 } from '../types'
+import { C, clockHM, cut, fmtDur, prettyModel, two } from './format'
 import { dressPlanTree } from './plan'
 import {
   type Archive,
@@ -52,6 +53,8 @@ import {
   toGitEntries,
   toProc,
 } from './project'
+import { parseMachines, readRemote, remoteSeen, tickRemote } from './remote'
+import { remoteNote, remoteRows } from './remote-card'
 
 // shell-watch: a pane that streams the output of every Bash command Claude
 // runs (foreground and background), the subagents at work, plus
@@ -119,7 +122,7 @@ const stampScan = atom({ plugin: 'shell-watch', key: 'stampScan' } as const, 0, 
 const STAMP_AT = { plugin: 'shell-watch', key: 'stampAt' } as const
 
 const FOLD_KEY = 'folded-1'
-const SECTIONS: readonly unknown[] = ['usage', 'project', 'agents', 'shells'] satisfies Section[]
+const SECTIONS: readonly unknown[] = ['usage', 'project', 'agents', 'remote', 'shells'] satisfies Section[]
 
 /** Whether a shell belongs to a filter. */
 const matches = (s: Shell, f: ShellFilter) =>
@@ -146,6 +149,8 @@ const ERROR_LINE =
 
 // Module variables: lost on reload, which is fine (they are caches).
 let timer: { cancel: () => void } | null = null
+// Where `pilote` runs agents: the `machines` option, set as the module loads.
+let machines: ReturnType<typeof parseMachines> = []
 let busy = false
 let dirCache: { sid: string; dir: string } | null = null
 // Effort of the last main-loop request; only `turn.step` carries it.
@@ -204,16 +209,7 @@ const lastLines = (text: string, n = TAIL_LINES): string[] => {
   return lines.slice(-n)
 }
 
-const fmtDur = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m${String(s % 60).padStart(2, '0')}`
-  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`
-}
-
 const DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
-const two = (n: number) => String(n).padStart(2, '0')
 const hms = (ms: number) => {
   const d = new Date(ms)
   return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
@@ -225,18 +221,6 @@ const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'aoû
 const fmtDate = (ms: number) => {
   const d = new Date(ms)
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
-}
-
-/** claude-opus-5-5 → "Opus 5.5", claude-sonnet-4-5[1m] → "Sonnet 4.5 (1M)" */
-const prettyModel = (id: string) => {
-  const isLong = /\[1m\]/i.test(id)
-  const base = id.replace(/\[.*?\]/g, '').trim()
-  const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/i.exec(base)
-  const family = m?.[1] ?? ''
-  const name = m
-    ? `${family.charAt(0).toUpperCase()}${family.slice(1)} ${m[2] ?? ''}${m[3] ? `.${m[3]}` : ''}`
-    : base.charAt(0).toUpperCase() + base.slice(1)
-  return isLong ? `${name} (1M)` : name
 }
 
 const EFFORT: Record<string, { label: string; level: number }> = {
@@ -254,11 +238,6 @@ const fmtSince = (ms: number) => {
   const h = Math.floor(m / 60)
   if (h < 24) return `${h}h ${two(m % 60)}m`
   return `${Math.floor(h / 24)}j ${h % 24}h`
-}
-
-const clockHM = (ms: number) => {
-  const d = new Date(ms)
-  return `${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
 const fmtReset = (iso: string | undefined, now: number) => {
@@ -303,24 +282,6 @@ const kindLabel = (kind: string) =>
         : kind.startsWith('seven_day_')
           ? cap(kind.slice('seven_day_'.length).replace(/_/g, ' '))
           : kind.replace(/^five_hour_/, '5h ').replace(/_/g, ' ')
-
-// Vesper (the VS Code theme in use): near-black, white and greys,
-// a peach accent, mint for success, soft red for errors.
-const C = {
-  base: '#101010', // editor.background
-  card: '#161616', // tab.activeBackground
-  term: '#0a0a0a',
-  track: '#343434', // scrollbarSlider.hoverBackground
-  text: '#ffffff', // editor.foreground
-  textSoft: '#c4c4c4', // titles of shells that succeeded
-  sub: '#a0a0a0', // sideBarTitle.foreground
-  dim: '#707070',
-  accent: '#ffc799', // focusBorder, button.background
-  mint: '#629f8f', // Vesper's #99FFE4, muted 40% toward the background
-  red: '#9f5353', // Vesper's #FF8080, muted 40% toward the background
-  orange: '#ff7300',
-  lilac: '#a99be0', // the effort, apart from the folder (accent) and the model (mint)
-} as const
 
 const level = (pct: number) => (pct >= 80 ? C.red : pct >= 50 ? C.accent : C.mint)
 
@@ -1424,6 +1385,9 @@ function ensureTimer($: EngineInterface) {
     void tick($).catch(() => {
       busy = false
     })
+    void read($, folded)
+      .then(shut => tickRemote($, machines, shut.includes('remote')))
+      .catch(() => undefined)
   })
 }
 
@@ -1711,7 +1675,8 @@ async function setStamps($: EngineInterface, on: boolean) {
 
 // --- the module -----------------------------------------------------------------
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  machines = parseMachines(options.machines)
   // The plan pane of Claude Code, in this mod's colors (./plan.ts). Its ground is set
   // as it opens, and painted by the drawing too, for a pane already open.
   on('ui.open', { id: 'plan' }, ($, e, next) => next({ ...e, backgroundColor: C.base })).catch(($, e, next) => next(e))
@@ -2059,6 +2024,8 @@ export const register: Register = on => {
     const pv = await read($, projectView)
     const shut = await read($, folded)
     const stamped = await read($, stamps)
+    const others = machines.length > 0 ? await readRemote($) : []
+    remoteSeen()
     const width = Math.max(30, (e.props.bodyColumns || e.viewport?.columns || 80) - 2)
     const inner = width - 2
     const now = u.at || Date.now()
@@ -2196,7 +2163,6 @@ export const register: Register = on => {
       const isBg = s.status === 'background' || s.status.startsWith('bg-')
       // glyph 3 + space + "hh:mm:ss → hh:mm:ss" 19 + space
       const room = inner - 24 - (isBg ? 3 : 0) - (s.agent ? 6 : 0)
-      const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, Math.max(1, n - 1))}…` : t)
       // The title says why the shell was launched: the call's description,
       // or the command itself when there is none.
       const title = s.description?.trim() || cmd
@@ -2495,7 +2461,6 @@ export const register: Register = on => {
           const liveRoots = roots.filter(isAgentLive).sort((x, y) => x.startedAt - y.startedAt)
           const doneRoots = roots.filter(a => !isAgentLive(a)).sort((x, y) => (y.endedAt ?? 0) - (x.endedAt ?? 0))
           for (const a of [...liveRoots, ...doneRoots]) walk(a, 0)
-          const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, Math.max(1, n - 1))}…` : t)
           return (
             <Box flexDirection="column" backgroundColor={C.card} paddingX={1} paddingY={isShut('agents') ? 0 : 1} marginBottom={1}>
               <Box flexDirection="row" justifyContent="space-between">
@@ -2582,6 +2547,17 @@ export const register: Register = on => {
                   </Box>
                 )
               })}
+            </Box>
+          )
+        })()}
+
+        {(() => {
+          if (machines.length === 0) return null
+          const note = remoteNote(others)
+          return (
+            <Box flexDirection="column" backgroundColor={C.card} paddingX={1} paddingY={isShut('remote') ? 0 : 1} marginBottom={1}>
+              {sectionTitle('remote', 'Autres machines', note.text, note.isAsking ? C.orange : C.dim)}
+              {isShut('remote') ? null : remoteRows(machines, others, { ui: $.ui.resolve(e), now, inner, spin })}
             </Box>
           )
         })()}

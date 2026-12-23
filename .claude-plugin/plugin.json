@@ -1,7 +1,15 @@
 {
   "name": "shell-watch",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "license": "MIT",
   "description": "Live pane of the shells and subagents Claude runs, plus subscription limits (5h, 7d, per-model week) with pace and projection, context, cost and token rate, and per project the cost of an hour of work, per model; foldable sections",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "machines": {
+      "type": "string",
+      "title": "Autres machines",
+      "description": "Machines où pilote fait travailler des agents : Nom=hôte ssh, séparées par des virgules (hôte local : cette machine). Vide : pas de section.",
+      "default": ""
+    }
+  }
 }

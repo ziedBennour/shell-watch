@@ -48,7 +48,7 @@ une modification du code ne compte qu'après cette mise à jour, et le numéro d
 Le panneau s'ouvre tout seul au démarrage d'une session quand le terminal est assez large
 (environ 110 à 144 colonnes). Sinon, ou après l'avoir fermé : tape `/shells`.
 
-Il se lit de haut en bas. Chaque section (Abonnement, Projet, Agents, Shells) se plie et
+Il se lit de haut en bas. Chaque section (Abonnement, Projet, Agents, Autres machines, Shells) se plie et
 se déplie d'un clic sur son titre (▾ ouverte, ▸ pliée, avec un résumé sur la ligne du
 titre) ; une section pliée le reste d'une session à l'autre.
 
@@ -193,6 +193,52 @@ Agents  1 en cours · 1 terminé                         x tout effacer
 - Les agents terminés restent affichés (les 50 derniers). `x` au bout d'une ligne retire un
   agent terminé ; `x tout effacer`, quand tous sont terminés, vide la liste et la section.
 
+### Autres machines
+
+N'apparaît que si l'option `machines` du mod est remplie. Montre les agents que `pilote` (un
+petit programme à part, qui fait travailler Claude sur un serveur) a lancés sur d'autres
+machines.
+
+```
+▾ Autres machines  1 question en attente · 1 en cours
+
+Serveur
+
+ ? Opus 5.5 high  14:05 → +12m03  Corrige le formulaire  mon-site
+    ATTEND UNE RÉPONSE  depuis 1m17 · mémoire 84k
+   Garder l'ancien champ ?
+
+ ◐ Sonnet 5.5 medium  14:10 → +7m20  Range les tests  mon-api
+   en cours · mémoire 41k
+
+Bureau  éteinte ou hors ligne
+```
+
+- Chaque agent : son état, son modèle et son effort, l'heure de son lancement, depuis quand il
+  tourne (ou l'heure de sa fin), son titre et son projet. Dessous, la taille de sa mémoire ; pour
+  un agent arrêté, `chaude` (moins d'une heure : le reprendre coûte peu) ou `froide`.
+- Une question en attente passe en premier, en orange, avec son texte ; section pliée, le
+  titre la signale encore.
+- Les agents ouverts ou interrompus restent affichés, les autres une heure après leur fin.
+- Chaque machine est lue par ssh, sans requête au modèle : toutes les 30 secondes, toutes les
+  2 minutes section pliée, plus du tout quand le panneau est fermé. Une machine éteinte n'est
+  jamais réveillée et ne retarde pas les autres.
+
+L'option se règle dans `/config`, ou dans `~/.claude/settings.json` : `Nom=hôte ssh`, séparés
+par des virgules ; l'hôte `local` désigne la machine où tourne la session, lue sans ssh. La
+connexion doit passer par clé, sans mot de passe.
+
+```json
+"pluginConfigs": {
+  "shell-watch@shell-watch": { "options": { "machines": "Serveur=mon-serveur, Bureau=local" } }
+}
+```
+
+Le mod lance `~/.local/bin/pilote liste --json` et attend `{ maintenant, agents }`, les heures en
+millisecondes ; chaque agent a `id`, `titre`, `dossier`, `statut` (`en cours`, `question`,
+`interrompu`, `fini`, `erreur`, `arrêté`), `modele`, `effort`, `debut`, `maj`, `memoire` et, s'il
+attend une réponse, `question.texte`.
+
 ### Shells
 
 Chaque commande Bash lancée par Claude ou par un agent, avec son heure, sa durée, son
@@ -257,10 +303,13 @@ Les clics, les commentaires et le démarrage du plan restent ceux de Claude Code
 
 ```bash
 claude plugin validate .
+claude plugin test .
 ```
 
 - `hooks/register.tsx` : le mod (hooks, calculs, rendu du panneau).
 - `hooks/project.ts` : les enregistrements de la section Projet (par jour, par session, archive).
+- `hooks/remote.ts` et `hooks/remote-card.tsx` : la section Autres machines (lecture par ssh, dessin).
+- `hooks/format.ts` : les couleurs et la mise en forme communes.
 - `hooks/plan.ts` : l'habillage du panneau de plan de Claude Code.
 - `types/index.d.ts` : le contrat des valeurs que le mod garde (`$.state`).
 
